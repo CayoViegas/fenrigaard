@@ -180,19 +180,28 @@ def test_dice_showcase_phases_explicit_continue_popups_and_log_scroll(
     assert scene.is_player_turn
     assert not scene.dice_showcase.is_active
 
-    # Trigger player action -> showcase enters rolling phase and spawns a floating popup.
+    # Trigger player action -> showcase enters rolling phase WITHOUT spoiling card HP or popups yet.
+    default_target = scene.get_default_target()
+    assert default_target is not None
+    pre_action_hp = default_target.hp
+
     scene.handle_event(pygame.event.Event(pygame.KEYDOWN, {"key": pygame.K_RETURN}))
     assert scene.dice_showcase.is_active
     assert scene.dice_showcase.is_rolling_phase
-    assert len(scene.popups) >= 1
+    assert not scene.is_impact_resolved
+    assert len(scene.popups) == 0
+    assert scene.get_display_hp(default_target.id) == pre_action_hp
     scene.render(headless_display)
 
-    # Clicking during rolling snaps to result phase (does NOT dismiss unread).
+    # Clicking during rolling snaps to resolved result AND fires deferred card impact + popups.
     scene.handle_event(
         pygame.event.Event(pygame.MOUSEBUTTONDOWN, {"button": 1, "pos": (640, 360)})
     )
     assert scene.dice_showcase.is_active
     assert scene.dice_showcase.is_waiting_continue
+    assert scene.is_impact_resolved
+    assert len(scene.popups) >= 1
+    assert scene.get_display_hp(default_target.id) == scene.state.combatants[default_target.id].hp
     scene.render(headless_display)
 
     # Showcase holds indefinitely in result phase across many updates until Continue is clicked.

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import random
+from dataclasses import dataclass
 
 import pygame
 
@@ -53,6 +54,22 @@ _MAX_DT = 0.1
 _FLASH_DURATION = 0.48
 
 
+@dataclass(frozen=True)
+class _DisplaySnapshot:
+    """Pre-action combatant visual snapshot held until the dice roll settles."""
+
+    hp: int
+    max_hp: int
+    ac: int
+    temp_ac_bonus: int
+    is_alive: bool
+
+    @property
+    def effective_ac(self) -> int:
+        """Return base AC plus temporary defensive bonus from snapshot."""
+        return self.ac + self.temp_ac_bonus
+
+
 class CombatScene:
     """Thin pygame-ce presentation scene for turn-based D&D 5e skirmishes."""
 
@@ -64,6 +81,7 @@ class CombatScene:
         screen_size: tuple[int, int] = (1280, 720),
         enemy_turn_delay: float = 1.0,
         roll_duration: float = 0.85,
+        impact_delay: float = 0.22,
     ) -> None:
         self.data = data
         self.assets = assets
@@ -81,6 +99,7 @@ class CombatScene:
 
         self.dice_showcase = DiceShowcase(
             roll_duration=roll_duration,
+            impact_delay=impact_delay,
             require_continue=True,
         )
         self.popups: list[FloatingPopup] = []
@@ -88,6 +107,10 @@ class CombatScene:
 
         self._hover_pos: tuple[int, int] = (-1, -1)
         self._flash_timers: dict[str, tuple[float, Color]] = {}
+        self._display_snapshots: dict[str, _DisplaySnapshot] | None = None
+        self._visible_log_limit: int | None = None
+        self._pending_feedback_events: list[CombatEvent] = []
+        self._impact_resolved: bool = True
 
         if not pygame.font.get_init():
             pygame.font.init()
@@ -111,8 +134,23 @@ class CombatScene:
         self._flash_timers.clear()
         self.popups.clear()
         self.dice_showcase.clear()
+        self._display_snapshots = None
+        self._visible_log_limit = None
+        self._pending_feedback_events.clear()
+        self._impact_resolved = True
         self._sync_default_selection()
         self._rebuild_layout()
+
+    @property
+    def is_impact_resolved(self) -> bool:
+        """Return True when card/log consequences for the latest roll have been revealed."""
+        return self._impact_resolved
+
+    def get_display_hp(self, combatant_id: str) -> int:
+        """Return the currently displayed HP for `combatant_id` (respecting pre-impact hold)."""
+        if self._display_snapshots is not None and combatant_id in self._display_snapshots:
+            return self._display_snapshots[combatant_id].hp
+        return self.state.combatants[combatant_id].hp
 
     @property
     def active_combatant(self) -> Combatant:
@@ -171,6 +209,7 @@ class CombatScene:
             if self.dice_showcase.is_active:
                 if event.key in (pygame.K_SPACE, pygame.K_RETURN, pygame.K_KP_ENTER):
                     self.dice_showcase.advance()
+                    self._sync_pending_impact()
                 return
 
             if not self.is_player_turn:
@@ -194,10 +233,12 @@ class CombatScene:
             self._hover_pos = pos
 
             if self.dice_showcase.is_active:
-                if self.dice_showcase.is_rolling_phase:
+                if self.dice_showcase.is_rolling_phase or not self.dice_showcase.is_impact_ready:
                     self.dice_showcase.advance()
+                    self._sync_pending_impact()
                 elif self.dice_showcase.continue_button_rect.collidepoint(pos):
                     self.dice_showcase.advance()
+                    self._sync_pending_impact()
                 return
 
             if (
@@ -252,7 +293,10 @@ class CombatScene:
         # Advance center BG3-style dice showcase; pause next turns while active.
         if self.dice_showcase.is_active:
             self.dice_showcase.update(clamped_dt)
+            self._sync_pending_impact()
             return
+
+        self._sync_pending_impact()
 
         if self.state.outcome is not CombatOutcome.ONGOING:
             return
@@ -290,6 +334,19 @@ class CombatScene:
         action = self.data.actions[action_id]
         target_ac = target.effective_ac
 
+        # Snapshot visual state & log before mutation so cards don't spoil the roll while spinning.
+        self._display_snapshots = {
+            cid: _DisplaySnapshot(
+                hp=c.hp,
+                max_hp=c.max_hp,
+                ac=c.ac,
+                temp_ac_bonus=c.temp_ac_bonus,
+                is_alive=c.is_alive,
+            )
+            for cid, c in self.state.combatants.items()
+        }
+        self._visible_log_limit = len(self.state.log)
+
         events = perform_action(self.state, action_id, target_id, self.data, self.rng)
 
         self.dice_showcase.start(
@@ -299,11 +356,24 @@ class CombatScene:
             action_name=action.name,
             target_ac=target_ac,
         )
-        self._spawn_feedback_for_events(events)
+        self._pending_feedback_events = list(events)
+        self._impact_resolved = False
+        self._sync_pending_impact()
 
         self.enemy_turn_timer = 0.0
         self.log_scroll_offset = 0
         self._sync_default_selection()
+
+    def _sync_pending_impact(self) -> None:
+        if self._impact_resolved:
+            return
+        if not self.dice_showcase.is_active or self.dice_showcase.is_impact_ready:
+            self._impact_resolved = True
+            self._display_snapshots = None
+            self._visible_log_limit = None
+            pending = self._pending_feedback_events
+            self._pending_feedback_events = []
+            self._spawn_feedback_for_events(pending)
 
     def _spawn_feedback_for_events(self, events: list[CombatEvent]) -> None:
         for ev in events:
@@ -439,8 +509,10 @@ class CombatScene:
         active_id = self.active_combatant.id
         for cid in self.state.turn_order:
             combatant = self.state.combatants[cid]
+            snap = self._display_snapshots.get(cid) if self._display_snapshots is not None else None
+            disp_alive = snap.is_alive if snap is not None else combatant.is_alive
             is_active = cid == active_id and self.state.outcome is CombatOutcome.ONGOING
-            text_color = _TEXT_PRIMARY if combatant.is_alive else _TEXT_MUTED
+            text_color = _TEXT_PRIMARY if disp_alive else _TEXT_MUTED
             chip_label = self._font_small.render(combatant.name, True, text_color)
             chip_w = chip_label.get_width() + 24
             if chip_x + chip_w > bar_rect.right - 12:
@@ -448,7 +520,7 @@ class CombatScene:
 
             chip_rect = pygame.Rect(chip_x, chip_y, chip_w, 22)
             bg_color = (62, 54, 34) if is_active else (40, 46, 62)
-            if not combatant.is_alive:
+            if not disp_alive:
                 bg_color = (29, 31, 39)
             border_color = _GOLD if is_active else _PANEL_BORDER
 
@@ -456,7 +528,7 @@ class CombatScene:
             pygame.draw.rect(surface, border_color, chip_rect, width=2 if is_active else 1, border_radius=6)
 
             dot_color = _PARTY_ACCENT if combatant.team == "party" else _ENEMY_ACCENT
-            if not combatant.is_alive:
+            if not disp_alive:
                 dot_color = (90, 94, 106)
             pygame.draw.circle(surface, dot_color, (chip_rect.x + 9, chip_rect.centery), 4)
             surface.blit(chip_label, (chip_rect.x + 18, chip_rect.y + 3))
@@ -510,8 +582,19 @@ class CombatScene:
         is_showcase_actor: bool = False,
         is_showcase_target: bool = False,
     ) -> None:
+        snap = (
+            self._display_snapshots.get(combatant.id)
+            if self._display_snapshots is not None
+            else None
+        )
+        disp_hp = snap.hp if snap is not None else combatant.hp
+        disp_max_hp = snap.max_hp if snap is not None else combatant.max_hp
+        disp_alive = snap.is_alive if snap is not None else combatant.is_alive
+        disp_temp_ac = snap.temp_ac_bonus if snap is not None else combatant.temp_ac_bonus
+        disp_eff_ac = snap.effective_ac if snap is not None else combatant.effective_ac
+
         is_hovered = rect.collidepoint(self._hover_pos)
-        bg = _CARD_BG if combatant.is_alive else _CARD_DEFEATED_BG
+        bg = _CARD_BG if disp_alive else _CARD_DEFEATED_BG
         if is_valid_target and is_hovered:
             bg = (48, 60, 84)
         elif is_showcase_target:
@@ -543,7 +626,7 @@ class CombatScene:
         sprite_x = rect.x + 10
         sprite_y = rect.centery - sprite_dim // 2
         surface.blit(sprite, (sprite_x, sprite_y))
-        if not combatant.is_alive:
+        if not disp_alive:
             dim = pygame.Surface((sprite_dim, sprite_dim), pygame.SRCALPHA)
             dim.fill((12, 14, 20, 165))
             surface.blit(dim, (sprite_x, sprite_y))
@@ -552,18 +635,18 @@ class CombatScene:
         info_x = sprite_x + sprite_dim + 12
         info_w = rect.right - info_x - 12
 
-        name_color = _TEXT_PRIMARY if combatant.is_alive else _TEXT_MUTED
+        name_color = _TEXT_PRIMARY if disp_alive else _TEXT_MUTED
         name_surf = self._font_heading.render(combatant.name, True, name_color)
         surface.blit(name_surf, (info_x, rect.y + 8))
 
         # AC badge (top-right)
         ac_label_text = (
-            f"AC {combatant.effective_ac} (+{combatant.temp_ac_bonus})"
-            if combatant.temp_ac_bonus > 0
-            else f"AC {combatant.effective_ac}"
+            f"AC {disp_eff_ac} (+{disp_temp_ac})"
+            if disp_temp_ac > 0
+            else f"AC {disp_eff_ac}"
         )
-        ac_bg = (52, 68, 92) if combatant.temp_ac_bonus > 0 else (46, 52, 68)
-        ac_fg = _CYAN if combatant.temp_ac_bonus > 0 else _TEXT_PRIMARY
+        ac_bg = (52, 68, 92) if disp_temp_ac > 0 else (46, 52, 68)
+        ac_fg = _CYAN if disp_temp_ac > 0 else _TEXT_PRIMARY
         ac_surf = self._font_small.render(ac_label_text, True, ac_fg)
         ac_rect = pygame.Rect(
             rect.right - ac_surf.get_width() - 20,
@@ -577,14 +660,14 @@ class CombatScene:
         # Status tags row
         tag_x = info_x
         tag_y = rect.y + 32
-        if not combatant.is_alive:
+        if not disp_alive:
             self._draw_badge(surface, "DEFEATED", (92, 34, 38), _RED, tag_x, tag_y)
         else:
             if is_showcase_actor:
                 tag_x = self._draw_badge(surface, "ACTING", (86, 70, 26), _GOLD, tag_x, tag_y) + 6
             elif is_active:
                 tag_x = self._draw_badge(surface, "ACTIVE", (86, 70, 26), _GOLD, tag_x, tag_y) + 6
-            if combatant.temp_ac_bonus > 0:
+            if disp_temp_ac > 0:
                 tag_x = self._draw_badge(surface, "DEFENDING", (42, 74, 96), _CYAN, tag_x, tag_y) + 6
             if is_valid_target:
                 label = "TARGET [Enter]" if is_default_target else "CLICK TARGET"
@@ -595,7 +678,7 @@ class CombatScene:
         hp_bar_rect = pygame.Rect(info_x, hp_bar_y, info_w, 14)
         pygame.draw.rect(surface, (22, 25, 34), hp_bar_rect, border_radius=5)
 
-        ratio = combatant.hp / combatant.max_hp if combatant.max_hp > 0 else 0.0
+        ratio = disp_hp / disp_max_hp if disp_max_hp > 0 else 0.0
         fill_w = int(hp_bar_rect.width * max(0.0, min(1.0, ratio)))
         if fill_w > 0:
             hp_color = _GREEN if ratio > 0.5 else (_AMBER if ratio > 0.25 else _RED)
@@ -607,7 +690,7 @@ class CombatScene:
             )
         pygame.draw.rect(surface, _PANEL_BORDER, hp_bar_rect, width=1, border_radius=5)
 
-        hp_text = self._font_small.render(f"HP {combatant.hp}/{combatant.max_hp}", True, _TEXT_PRIMARY)
+        hp_text = self._font_small.render(f"HP {disp_hp}/{disp_max_hp}", True, _TEXT_PRIMARY)
         surface.blit(
             hp_text,
             (hp_bar_rect.centerx - hp_text.get_width() // 2, hp_bar_rect.y - 1),
@@ -759,10 +842,15 @@ class CombatScene:
         hdr = self._font_heading.render("Dice & Combat Log", True, _TEXT_PRIMARY)
         surface.blit(hdr, (panel_rect.x + 14, panel_rect.y + 12))
 
-        # Word-wrap recent log events with larger, easier-to-read typography.
+        # Word-wrap recent log events (holding newest events until die settles).
+        visible_log = (
+            self.state.log[: self._visible_log_limit]
+            if self._visible_log_limit is not None
+            else self.state.log
+        )
         max_text_w = panel_rect.width - 28
         wrapped_lines: list[tuple[str, Color]] = []
-        for event in self.state.log[-40:]:
+        for event in visible_log[-40:]:
             color = self._event_color(event)
             prefix = f"[R{event.round_number}] "
             for line in self._wrap_text(prefix + event.message, self._font_log, max_text_w):

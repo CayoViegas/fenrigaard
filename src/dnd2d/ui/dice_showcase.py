@@ -25,6 +25,7 @@ _BTN_BG: Color = (52, 68, 102)
 _BTN_HOVER: Color = (70, 92, 136)
 
 _ROLL_PHASE_DURATION = 0.85
+_IMPACT_DELAY = 0.22
 
 
 @dataclass
@@ -107,9 +108,11 @@ class DiceShowcase:
     def __init__(
         self,
         roll_duration: float = _ROLL_PHASE_DURATION,
+        impact_delay: float = _IMPACT_DELAY,
         require_continue: bool = True,
     ) -> None:
         self.roll_duration = max(0.05, roll_duration)
+        self.impact_delay = max(0.0, impact_delay)
         self.require_continue = require_continue
         self.entry: ShowcaseEntry | None = None
         self.elapsed: float = 0.0
@@ -134,6 +137,16 @@ class DiceShowcase:
     def is_rolling_phase(self) -> bool:
         """Return True while the die is still tumbling."""
         return self.entry is not None and self.elapsed < self.roll_duration
+
+    @property
+    def impact_time(self) -> float:
+        """Return timestamp when card/log consequences should resolve after die settles."""
+        return self.roll_duration + self.impact_delay
+
+    @property
+    def is_impact_ready(self) -> bool:
+        """Return True once the post-settle impact delay has elapsed."""
+        return self.entry is not None and self.elapsed >= self.impact_time
 
     @property
     def is_waiting_continue(self) -> bool:
@@ -179,14 +192,14 @@ class DiceShowcase:
         self.elapsed = 0.0
 
     def advance(self) -> bool:
-        """Advance one step: rolling -> result, or result -> dismissed.
+        """Advance one step: rolling/pre-impact -> resolved result, or result -> dismissed.
 
         Returns True if the showcase was dismissed, False if still open.
         """
         if self.entry is None:
             return True
-        if self.is_rolling_phase:
-            self.elapsed = self.roll_duration
+        if self.elapsed < self.impact_time:
+            self.elapsed = self.impact_time
             return False
         self.clear()
         return True
@@ -202,14 +215,14 @@ class DiceShowcase:
         self.continue_button_rect = pygame.Rect(0, 0, 0, 0)
 
     def update(self, dt: float) -> None:
-        """Advance rolling timer and hold indefinitely in result phase."""
+        """Advance rolling + impact timers and hold indefinitely in result phase."""
         if self.entry is None:
             return
         self.elapsed += max(0.0, dt)
         if self.require_continue:
-            if self.elapsed > self.roll_duration:
-                self.elapsed = self.roll_duration
-        elif self.elapsed >= self.roll_duration + 1.25:
+            if self.elapsed > self.impact_time:
+                self.elapsed = self.impact_time
+        elif self.elapsed >= self.impact_time + 1.25:
             self.clear()
 
     def render(
