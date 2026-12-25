@@ -15,6 +15,11 @@ This repository is a **2D turn-based RPG built with Python and `pygame-ce`**, de
 
 Runtime: **Antigravity** (using `.agents/rules/harness.md`, `.agents/skills/`, and native subagents via `invoke_subagent`).
 
+## Global Repository Rules
+
+- **English-only repository content:** All files committed to the repository — source code, comments, docstrings, tests, data files, specs, plans, tasks, QA reports, audits, completion reports, and Conventional Commit messages — must be written in **English**. (Chat responses follow the user's conversation language.)
+- **Manual Git commits only:** Agents must **not** run `git commit` or `git push`. After completing harness milestones or notable changes, always provide the user with a suggested **Conventional Commits** message (in English) and the exact list of files/folders to stage and commit manually.
+
 ## Execution Modes: `lite` vs `full`
 
 Every specification explicitly declares `Mode: lite` or `Mode: full`. The user may override the mode at any point before implementation.

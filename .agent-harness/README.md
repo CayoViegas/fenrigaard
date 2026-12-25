@@ -1,36 +1,37 @@
 # Agent Harness — `dnd-2d` (`pygame-ce` RPG)
 
-Harness orientada a especificação adaptada para **Antigravity** e desenvolvimento de um **RPG 2D em turnos/grid com `pygame-ce`**, com foco em protótipo funcional e conteúdo facilmente expansível (história, encontros, itens e inimigos guiados por dados).
+Spec-driven agent harness adapted for **Antigravity** and a **2D turn-based RPG built with Python and `pygame-ce`**, focused on a functional and highly extensible prototype (data-driven story, encounters, items, and enemies).
 
-## Fluxo no dia a dia
+## Daily Workflow
 
-1. **Criar spec + plano proposto**
-   - `/harness-spec-create <o que você quer>` ou `harness spec create <o que você quer>`
-   - O agente cria `tooling/agent-harness/specs/spec-<id>-<slug>.md` em `Draft`, classifica automaticamente como **`lite`** ou **`full`** e apresenta o **Proposed Plan** para você revisar.
-2. **Revisar e ajustar (se necessário)**
-   - `/harness-spec-update <spec-id> <mudanças>` (inclusive trocar `lite ↔ full`).
-   - Opcional (mais útil em `full`): `/harness-spec-review <spec-id>` para revisão independente.
-3. **Aprovar explicitamente**
-   - `harness spec approve <spec-id>` (ou aprovação explícita no chat).
-4. **Implementar**
-   - `/harness-implement <spec-id>` ou `harness implement <spec-id>`
+1. **Create spec + proposed plan**
+   - `/harness-spec-create <what you want>` or `harness spec create <what you want>`
+   - Creates `tooling/agent-harness/specs/spec-<id>-<slug>.md` in `Draft`, classifies it as **`lite`** or **`full`**, and includes a concise **Proposed Plan** for review.
+2. **Review and refine (if needed)**
+   - `/harness-spec-update <spec-id> <revisions>` (including switching `lite ↔ full`).
+   - Optional (most useful for `full`): `/harness-spec-review <spec-id>` for independent review.
+3. **Explicit approval**
+   - `harness spec approve <spec-id>` (or explicit approval in chat).
+4. **Implement**
+   - `/harness-implement <spec-id>` or `harness implement <spec-id>`
 
 ---
 
-## Modos `lite` vs `full`
+## `lite` vs `full` Modes
 
-| Aspecto | `lite` (padrão para tarefas contidas/iterativas) | `full` (sistemas centrais / arquitetura) |
+| Aspect | `lite` (default for contained / iterative work) | `full` (core systems & architecture) |
 |---|---|---|
-| **Quando usar** | Ajustes de UI/HUD, balanceamento, polimento visual, bugfixes, adicionar inimigos/itens/história em schemas existentes (1–3 arquivos). | Motor de turnos/combate, grid/pathfinding, sistema de diálogo/história, schemas novos de dados, save/load, refators amplos. |
-| **Execução** | Direta em um passe pelo `spec-implementer`. | Orquestrada via subagentes (`invoke_subagent`): `task-coder` → `qa-reviewer` → `spec-auditor`. |
-| **Artefatos** | Apenas o arquivo da própria spec (com `## Delivery & Verification` ao final). | Spec + Plan + Tasks + QA + Audit + Completion Report em `tooling/agent-harness/`. |
+| **When to use** | UI/HUD tweaks, balancing, visual polish, bugfixes, adding enemies/items/story using existing schemas (1–3 files). | Turn/combat engine, grid/pathfinding, dialogue/story engine, new data schemas, save/load, multi-module refactors. |
+| **Execution** | Direct single-pass execution by `spec-implementer`. | Orchestrated via subagents (`invoke_subagent`): `task-coder` → `qa-reviewer` → `spec-auditor`. |
+| **Artifacts** | Spec file only (with `## Delivery & Verification` appended). | Spec + Plan + Tasks + QA + Audit + Completion Report under `tooling/agent-harness/`. |
 
 ---
 
-## Regras técnicas da harness (`pygame-ce-rpg`)
+## Technical Rules (`pygame-ce-rpg`)
 
-- **Separação rígida entre lógica pura e Pygame:** regras de combate, turnos, grid, dados/RNG injetável, história e loaders ficam em Python puro (sem `import pygame`).
-- **Conteúdo *data-driven*:** inimigos, habilidades, itens, encontros e diálogos vivem em arquivos de dados estruturados (ex.: JSON/TOML) validados no carregamento — expandir história e inimigos não deve exigir reescrever o motor.
-- **Testes pragmáticos:**
-  - **Lógica pura & loaders:** TDD rigoroso com `pytest`.
-  - **Renderização, UI, áudio e controles (`pygame-ce`):** sem mocks frágeis de `Surface`; usa *smoke test headless* (`SDL_VIDEODRIVER=dummy`) quando aplicável + **Playtest Checklist** manual para você validar no jogo rodando.
+- **Strict pure-logic vs. Pygame separation:** combat rules, turns, grid, injectable RNG, story state, and data loaders live in pure Python (zero `pygame` imports).
+- **Data-driven content:** enemies, abilities, items, encounters, and dialogues live in validated external JSON files so expanding story and enemies does not require rewriting engine code.
+- **Pragmatic game testing:**
+  - **Pure logic & data loaders:** strict Red-Green-Refactor TDD with `pytest`.
+  - **Rendering, UI, audio, and controls (`pygame-ce`):** no brittle `Surface` mocks; verify with headless smoke checks (`SDL_VIDEODRIVER=dummy`, `SDL_AUDIODRIVER=dummy`) plus a manual **Playtest Checklist**.
+- **Repository language & Git policy:** all repository files, code, comments, tests, harness artifacts, and Conventional Commit messages are written in **English**. Agents never run `git commit` or `git push`; instead, they provide the suggested Conventional Commit message and exact files/folders for manual commits.
