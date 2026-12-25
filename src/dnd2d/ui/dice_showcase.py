@@ -21,9 +21,10 @@ _CYAN: Color = (92, 186, 255)
 _GREEN: Color = (74, 206, 112)
 _RED: Color = (232, 88, 88)
 _VIOLET: Color = (176, 132, 255)
+_BTN_BG: Color = (52, 68, 102)
+_BTN_HOVER: Color = (70, 92, 136)
 
-_ROLL_PHASE_DURATION = 0.55
-_RESULT_PHASE_DURATION = 1.25
+_ROLL_PHASE_DURATION = 0.85
 
 
 @dataclass
@@ -35,7 +36,7 @@ class FloatingPopup:
     x: float
     y: float
     elapsed: float = 0.0
-    duration: float = 1.25
+    duration: float = 2.0
     rise_px: float = 44.0
 
     @property
@@ -52,10 +53,8 @@ class FloatingPopup:
         if self.is_expired:
             return
         progress = min(1.0, self.elapsed / self.duration)
-        # Smooth ease-out upward motion
         offset_y = -self.rise_px * (1.0 - (1.0 - progress) ** 2)
-        # Keep opaque for the first 60% of lifetime, then fade smoothly
-        alpha = 255 if progress < 0.6 else int(255 * max(0.0, (1.0 - progress) / 0.4))
+        alpha = 255 if progress < 0.7 else int(255 * max(0.0, (1.0 - progress) / 0.3))
 
         label = font.render(self.text, True, self.color)
         pad_x, pad_y = 10, 4
@@ -65,7 +64,7 @@ class FloatingPopup:
         pill = pygame.Surface((pill_w, pill_h), pygame.SRCALPHA)
         pygame.draw.rect(
             pill,
-            (16, 19, 28, int(alpha * 0.88)),
+            (16, 19, 28, int(alpha * 0.9)),
             pygame.Rect(0, 0, pill_w, pill_h),
             border_radius=8,
         )
@@ -103,17 +102,18 @@ class ShowcaseEntry:
 
 
 class DiceShowcase:
-    """Center-screen animated polyhedral dice roll and consequence display."""
+    """Center-screen animated polyhedral dice roll and explicit-Continue result display."""
 
     def __init__(
         self,
         roll_duration: float = _ROLL_PHASE_DURATION,
-        result_duration: float = _RESULT_PHASE_DURATION,
+        require_continue: bool = True,
     ) -> None:
         self.roll_duration = max(0.05, roll_duration)
-        self.result_duration = max(0.1, result_duration)
+        self.require_continue = require_continue
         self.entry: ShowcaseEntry | None = None
         self.elapsed: float = 0.0
+        self.continue_button_rect: pygame.Rect = pygame.Rect(0, 0, 0, 0)
 
         if not pygame.font.get_init():
             pygame.font.init()
@@ -122,11 +122,12 @@ class DiceShowcase:
         self._font_die = pygame.font.Font(None, 56)
         self._font_verdict = pygame.font.Font(None, 34)
         self._font_math = pygame.font.Font(None, 24)
+        self._font_button = pygame.font.Font(None, 25)
         self._font_hint = pygame.font.Font(None, 19)
 
     @property
     def is_active(self) -> bool:
-        """Return True while an action showcase is still playing."""
+        """Return True while an action showcase is still open."""
         return self.entry is not None
 
     @property
@@ -135,9 +136,9 @@ class DiceShowcase:
         return self.entry is not None and self.elapsed < self.roll_duration
 
     @property
-    def total_duration(self) -> float:
-        """Return total showcase duration (rolling + result hold)."""
-        return self.roll_duration + self.result_duration
+    def is_waiting_continue(self) -> bool:
+        """Return True when the roll has settled and awaits player confirmation."""
+        return self.entry is not None and self.elapsed >= self.roll_duration
 
     def start(
         self,
@@ -177,24 +178,46 @@ class DiceShowcase:
         )
         self.elapsed = 0.0
 
+    def advance(self) -> bool:
+        """Advance one step: rolling -> result, or result -> dismissed.
+
+        Returns True if the showcase was dismissed, False if still open.
+        """
+        if self.entry is None:
+            return True
+        if self.is_rolling_phase:
+            self.elapsed = self.roll_duration
+            return False
+        self.clear()
+        return True
+
     def skip(self) -> None:
-        """Immediately dismiss the active showcase so combat advances."""
+        """Immediately dismiss the active showcase."""
         self.clear()
 
     def clear(self) -> None:
         """Reset showcase to idle."""
         self.entry = None
         self.elapsed = 0.0
+        self.continue_button_rect = pygame.Rect(0, 0, 0, 0)
 
     def update(self, dt: float) -> None:
-        """Advance showcase timer and auto-clear once finished."""
+        """Advance rolling timer and hold indefinitely in result phase."""
         if self.entry is None:
             return
         self.elapsed += max(0.0, dt)
-        if self.elapsed >= self.total_duration:
+        if self.require_continue:
+            if self.elapsed > self.roll_duration:
+                self.elapsed = self.roll_duration
+        elif self.elapsed >= self.roll_duration + 1.25:
             self.clear()
 
-    def render(self, surface: pygame.Surface, panel_rect: pygame.Rect) -> None:
+    def render(
+        self,
+        surface: pygame.Surface,
+        panel_rect: pygame.Rect,
+        hover_pos: tuple[int, int] = (-1, -1),
+    ) -> None:
         """Render the BG3-style dice roll panel centered in `panel_rect`."""
         entry = self.entry
         if entry is None:
@@ -215,7 +238,7 @@ class DiceShowcase:
         )
         surface.blit(
             header_surf,
-            (panel_rect.centerx - header_surf.get_width() // 2, panel_rect.y + 14),
+            (panel_rect.centerx - header_surf.get_width() // 2, panel_rect.y + 12),
         )
 
         target_line = (
@@ -232,30 +255,28 @@ class DiceShowcase:
         sub_surf = self._font_sub.render(target_line, True, _TEXT_MUTED)
         surface.blit(
             sub_surf,
-            (panel_rect.centerx - sub_surf.get_width() // 2, panel_rect.y + 40),
+            (panel_rect.centerx - sub_surf.get_width() // 2, panel_rect.y + 36),
         )
 
         # Center stylized polyhedral die
-        die_center = (panel_rect.centerx, panel_rect.y + 132)
+        die_center = (panel_rect.centerx, panel_rect.y + 118)
         self._draw_die(surface, die_center, entry, accent)
 
-        # Formula & Verdict section
         if self.is_rolling_phase:
+            self.continue_button_rect = pygame.Rect(0, 0, 0, 0)
             rolling_label = self._rolling_caption(entry)
             roll_surf = self._font_verdict.render(rolling_label, True, _GOLD)
             surface.blit(
                 roll_surf,
-                (panel_rect.centerx - roll_surf.get_width() // 2, panel_rect.y + 218),
+                (panel_rect.centerx - roll_surf.get_width() // 2, panel_rect.y + 206),
+            )
+            hint = self._font_hint.render("Click or Space to reveal result", True, _TEXT_MUTED)
+            surface.blit(
+                hint,
+                (panel_rect.centerx - hint.get_width() // 2, panel_rect.bottom - 24),
             )
         else:
-            self._draw_result_details(surface, panel_rect, entry, accent)
-
-        # Skip hint
-        hint = self._font_hint.render("Click or Space to continue", True, _TEXT_MUTED)
-        surface.blit(
-            hint,
-            (panel_rect.centerx - hint.get_width() // 2, panel_rect.bottom - 24),
-        )
+            self._draw_result_details(surface, panel_rect, entry, accent, hover_pos)
 
     def _draw_die(
         self,
@@ -266,14 +287,15 @@ class DiceShowcase:
     ) -> None:
         cx, cy = center
         is_rolling = self.is_rolling_phase
-        radius = 54
+        radius = 50
 
         if is_rolling:
-            # Smooth tumble angle + cycling die number
-            t = self.elapsed / self.roll_duration
-            angle = t * math.tau * 1.5
+            # Ease-out spin so the die visibly decelerates before settling
+            t = min(1.0, self.elapsed / self.roll_duration)
+            eased = 1.0 - (1.0 - t) ** 2
+            angle = eased * math.tau * 1.4
             die_sides = self._die_sides(entry)
-            display_val = str((int(self.elapsed * 26) % die_sides) + 1)
+            display_val = str((int(eased * 16) % die_sides) + 1)
             fill_color = (44, 52, 76)
             edge_color = _GOLD
             num_color = _TEXT_PRIMARY
@@ -291,7 +313,6 @@ class DiceShowcase:
                 fill_color = (38, 46, 66)
                 num_color = _TEXT_PRIMARY
 
-        # Subtle highlight halo once settled on critical or heal
         if not is_rolling and (
             (entry.attack_roll and (entry.attack_roll.is_critical_hit or entry.attack_roll.is_critical_miss))
             or entry.event_type == "heal"
@@ -299,7 +320,6 @@ class DiceShowcase:
             pygame.draw.circle(surface, edge_color, (cx, cy), radius + 6, width=2)
 
         if entry.event_type == "defend":
-            # Stylized shield polygon for defend actions
             shield_pts = [
                 (cx, cy - radius),
                 (cx + int(radius * 0.85), cy - int(radius * 0.55)),
@@ -311,7 +331,6 @@ class DiceShowcase:
             pygame.draw.polygon(surface, fill_color, shield_pts)
             pygame.draw.polygon(surface, edge_color, shield_pts, width=3)
         elif entry.attack_roll is not None:
-            # d20 icosahedron silhouette: outer hexagon + inner triangle + facet spokes
             outer = self._regular_polygon(cx, cy, radius, 6, angle - math.pi / 2)
             inner = self._regular_polygon(cx, cy, int(radius * 0.58), 3, angle + math.pi / 2)
             pygame.draw.polygon(surface, fill_color, outer)
@@ -321,7 +340,6 @@ class DiceShowcase:
                 pygame.draw.line(surface, _PANEL_BORDER, inner[idx], outer[idx * 2], width=1)
                 pygame.draw.line(surface, _PANEL_BORDER, inner[idx], outer[(idx * 2 + 1) % 6], width=1)
         else:
-            # Faceted diamond/octagon for damage/heal dice (auto-hit / heal)
             outer = self._regular_polygon(cx, cy, radius, 8, angle + math.pi / 8)
             inner = self._regular_polygon(cx, cy, int(radius * 0.62), 4, angle)
             pygame.draw.polygon(surface, fill_color, outer)
@@ -340,15 +358,16 @@ class DiceShowcase:
         panel_rect: pygame.Rect,
         entry: ShowcaseEntry,
         accent: Color,
+        hover_pos: tuple[int, int],
     ) -> None:
         # 1. Verdict pill
         verdict = self._verdict_text(entry)
         verdict_surf = self._font_verdict.render(verdict, True, accent)
         pill_w = verdict_surf.get_width() + 26
-        pill_h = verdict_surf.get_height() + 8
+        pill_h = verdict_surf.get_height() + 6
         pill_rect = pygame.Rect(
             panel_rect.centerx - pill_w // 2,
-            panel_rect.y + 198,
+            panel_rect.y + 180,
             pill_w,
             pill_h,
         )
@@ -356,10 +375,10 @@ class DiceShowcase:
         pygame.draw.rect(surface, accent, pill_rect, width=2, border_radius=8)
         surface.blit(
             verdict_surf,
-            (pill_rect.centerx - verdict_surf.get_width() // 2, pill_rect.y + 4),
+            (pill_rect.centerx - verdict_surf.get_width() // 2, pill_rect.y + 3),
         )
 
-        # 2. Formula line (d20 math or heal/defend math)
+        # 2. Formula line
         formula = self._formula_text(entry)
         if formula:
             f_surf = self._font_math.render(
@@ -369,11 +388,17 @@ class DiceShowcase:
             )
             surface.blit(
                 f_surf,
-                (panel_rect.centerx - f_surf.get_width() // 2, pill_rect.bottom + 10),
+                (panel_rect.centerx - f_surf.get_width() // 2, pill_rect.bottom + 8),
             )
 
-        # 3. Consequence line (damage/heal/defeated)
+        # 3. Consequence line (combined with DEFEATED tag if applicable)
         consequence, cons_color = self._consequence_text(entry)
+        if entry.target_defeated and consequence:
+            consequence = f"{consequence}  |  DEFEATED!"
+        elif entry.target_defeated:
+            consequence = f"{entry.target_name} DEFEATED!"
+            cons_color = _RED
+
         if consequence:
             c_surf = self._font_title.render(
                 self._truncate(consequence, self._font_title, panel_rect.width - 24),
@@ -382,19 +407,31 @@ class DiceShowcase:
             )
             surface.blit(
                 c_surf,
-                (panel_rect.centerx - c_surf.get_width() // 2, pill_rect.bottom + 38),
+                (panel_rect.centerx - c_surf.get_width() // 2, pill_rect.bottom + 34),
             )
 
-        if entry.target_defeated:
-            def_surf = self._font_math.render(
-                f"{entry.target_name} DEFEATED!",
-                True,
-                _RED,
-            )
-            surface.blit(
-                def_surf,
-                (panel_rect.centerx - def_surf.get_width() // 2, pill_rect.bottom + 66),
-            )
+        # 4. Prominent Continue button
+        btn_w = min(240, panel_rect.width - 40)
+        btn_h = 38
+        btn_rect = pygame.Rect(
+            panel_rect.centerx - btn_w // 2,
+            panel_rect.bottom - btn_h - 14,
+            btn_w,
+            btn_h,
+        )
+        self.continue_button_rect = btn_rect
+        hovered = btn_rect.collidepoint(hover_pos)
+        pygame.draw.rect(surface, _BTN_HOVER if hovered else _BTN_BG, btn_rect, border_radius=8)
+        pygame.draw.rect(surface, _GOLD if hovered else accent, btn_rect, width=2, border_radius=8)
+
+        btn_label = self._font_button.render("Continue  [Space]", True, _TEXT_PRIMARY)
+        surface.blit(
+            btn_label,
+            (
+                btn_rect.centerx - btn_label.get_width() // 2,
+                btn_rect.centery - btn_label.get_height() // 2,
+            ),
+        )
 
     def _accent_color(self, entry: ShowcaseEntry) -> Color:
         if entry.event_type == "attack_crit":

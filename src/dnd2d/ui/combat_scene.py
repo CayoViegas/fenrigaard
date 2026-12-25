@@ -62,9 +62,8 @@ class CombatScene:
         assets: AssetProvider,
         rng: random.Random | None = None,
         screen_size: tuple[int, int] = (1280, 720),
-        enemy_turn_delay: float = 0.65,
-        roll_duration: float = 0.55,
-        result_duration: float = 1.25,
+        enemy_turn_delay: float = 1.0,
+        roll_duration: float = 0.85,
     ) -> None:
         self.data = data
         self.assets = assets
@@ -82,7 +81,7 @@ class CombatScene:
 
         self.dice_showcase = DiceShowcase(
             roll_duration=roll_duration,
-            result_duration=result_duration,
+            require_continue=True,
         )
         self.popups: list[FloatingPopup] = []
         self.log_scroll_offset: int = 0
@@ -171,7 +170,7 @@ class CombatScene:
 
             if self.dice_showcase.is_active:
                 if event.key in (pygame.K_SPACE, pygame.K_RETURN, pygame.K_KP_ENTER):
-                    self.dice_showcase.skip()
+                    self.dice_showcase.advance()
                 return
 
             if not self.is_player_turn:
@@ -195,7 +194,10 @@ class CombatScene:
             self._hover_pos = pos
 
             if self.dice_showcase.is_active:
-                self.dice_showcase.skip()
+                if self.dice_showcase.is_rolling_phase:
+                    self.dice_showcase.advance()
+                elif self.dice_showcase.continue_button_rect.collidepoint(pos):
+                    self.dice_showcase.advance()
                 return
 
             if (
@@ -328,7 +330,7 @@ class CombatScene:
             elif ev.event_type == "defeated":
                 self._flash_timers[ev.target_id] = (_FLASH_DURATION, _RED)
                 self.popups.append(
-                    FloatingPopup("DEFEATED!", _RED, cx, cy + 20, duration=1.45)
+                    FloatingPopup("DEFEATED!", _RED, cx, cy + 20, duration=2.2)
                 )
 
     def _sync_default_selection(self) -> None:
@@ -425,7 +427,7 @@ class CombatScene:
         surface.blit(round_text, (bar_rect.x + 14, bar_rect.y + 8))
 
         hint = self._font_small.render(
-            "1-9: Action  |  Click/Enter: Target  |  Space: Skip Roll  |  R: New Fight  |  Esc: Quit",
+            "1-9: Action  |  Click/Enter: Target  |  Space/Continue: Advance Roll  |  R: New Fight  |  Esc: Quit",
             True,
             _TEXT_MUTED,
         )
@@ -642,7 +644,7 @@ class CombatScene:
             panel_w = min(380, avail_w)
             panel_h = min(344, arena_h - 8)
             panel_rect = pygame.Rect(cx - panel_w // 2, cy - panel_h // 2, panel_w, panel_h)
-            self.dice_showcase.render(surface, panel_rect)
+            self.dice_showcase.render(surface, panel_rect, hover_pos=self._hover_pos)
             return
 
         if self.state.outcome is not CombatOutcome.ONGOING:
@@ -705,11 +707,12 @@ class CombatScene:
         surface.blit(hdr, (panel_rect.x + 14, panel_rect.y + 12))
 
         if self.dice_showcase.is_active:
-            msg_surf = self._font_body.render(
-                "Watch the roll above, or click / press Space to skip.",
-                True,
-                _TEXT_MUTED,
+            prompt = (
+                "Rolling dice... Click or press Space to reveal."
+                if self.dice_showcase.is_rolling_phase
+                else "Review the roll above, then click Continue or press Space."
             )
+            msg_surf = self._font_body.render(prompt, True, _TEXT_MUTED)
             surface.blit(msg_surf, (panel_rect.x + 16, panel_rect.y + 66))
             return
 

@@ -95,7 +95,10 @@ def test_combat_scene_player_click_enemy_turns_render_and_restart(
         and (not scene.is_player_turn or scene.dice_showcase.is_active)
         and steps < 100
     ):
-        scene.update(0.1)
+        if scene.dice_showcase.is_active:
+            scene.dice_showcase.advance()
+        else:
+            scene.update(0.1)
         steps += 1
 
     assert scene.state.outcome is CombatOutcome.ONGOING
@@ -150,7 +153,7 @@ def test_combat_scene_player_click_enemy_turns_render_and_restart(
     scene.render(headless_display)
 
 
-def test_dice_showcase_phases_skip_popups_and_log_scroll(
+def test_dice_showcase_phases_explicit_continue_popups_and_log_scroll(
     headless_display: pygame.Surface,
 ) -> None:
     data = load_game_data(DATA_DIR)
@@ -162,16 +165,15 @@ def test_dice_showcase_phases_skip_popups_and_log_scroll(
         screen_size=headless_display.get_size(),
         enemy_turn_delay=0.3,
         roll_duration=0.4,
-        result_duration=0.6,
     )
     scene.render(headless_display)
 
-    # Wait until a player turn starts (skipping any initial enemy showcase).
+    # Wait until a player turn starts (advancing past any initial enemy showcase).
     for _ in range(100):
         if scene.is_player_turn and not scene.dice_showcase.is_active:
             break
         if scene.dice_showcase.is_active:
-            scene.dice_showcase.skip()
+            scene.dice_showcase.advance()
         else:
             scene.update(0.1)
 
@@ -185,28 +187,38 @@ def test_dice_showcase_phases_skip_popups_and_log_scroll(
     assert len(scene.popups) >= 1
     scene.render(headless_display)
 
-    # Enemy turn timer must NOT advance while showcase is active.
-    log_before_wait = len(scene.state.log)
-    scene.update(0.1)
-    scene.update(0.1)
-    assert len(scene.state.log) == log_before_wait
-
-    # Step past roll_duration (0.4s) into result phase and render.
-    scene.update(0.1)
-    scene.update(0.1)
-    scene.update(0.1)
-    assert scene.dice_showcase.is_active
-    assert not scene.dice_showcase.is_rolling_phase
-    scene.render(headless_display)
-
-    # Clicking anywhere skips the active showcase immediately.
+    # Clicking during rolling snaps to result phase (does NOT dismiss unread).
     scene.handle_event(
         pygame.event.Event(pygame.MOUSEBUTTONDOWN, {"button": 1, "pos": (640, 360)})
+    )
+    assert scene.dice_showcase.is_active
+    assert scene.dice_showcase.is_waiting_continue
+    scene.render(headless_display)
+
+    # Showcase holds indefinitely in result phase across many updates until Continue is clicked.
+    log_before_wait = len(scene.state.log)
+    for _ in range(30):
+        scene.update(0.1)
+    assert scene.dice_showcase.is_active
+    assert scene.dice_showcase.is_waiting_continue
+    assert len(scene.state.log) == log_before_wait
+
+    # Clicking outside the Continue button does NOT accidentally dismiss the result.
+    scene.handle_event(
+        pygame.event.Event(pygame.MOUSEBUTTONDOWN, {"button": 1, "pos": (10, 10)})
+    )
+    assert scene.dice_showcase.is_active
+
+    # Clicking the rendered Continue button dismisses the showcase cleanly.
+    continue_rect = scene.dice_showcase.continue_button_rect
+    assert continue_rect.width > 0 and continue_rect.height > 0
+    scene.handle_event(
+        pygame.event.Event(pygame.MOUSEBUTTONDOWN, {"button": 1, "pos": continue_rect.center})
     )
     assert not scene.dice_showcase.is_active
 
     # Floating popups decay cleanly over clamped dt updates.
-    for _ in range(20):
+    for _ in range(30):
         scene.update(0.1)
         if scene.dice_showcase.is_active:
             scene.dice_showcase.skip()
