@@ -3,7 +3,7 @@
 - **Identifier:** `spec-001`
 - **Title:** Core Foundation, D&D 5e Dice/Rules Engine & Playable Combat Prototype
 - **Mode:** `full` — Establishes the project skeleton, pure-Python D&D 5e rules/dice engine, data-driven JSON schemas (races, classes, enemies, actions), and the first playable `pygame-ce` combat loop.
-- **Status:** `Approved` (explicitly approved by user on 2026-12-24)
+- **Status:** `Complete` (explicitly approved by user on 2026-12-24; completed 2026-12-24)
 
 ---
 
