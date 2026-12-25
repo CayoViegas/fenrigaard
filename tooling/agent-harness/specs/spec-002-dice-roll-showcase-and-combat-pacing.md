@@ -3,7 +3,7 @@
 - **Identifier:** `spec-002`
 - **Title:** BG3-Style Dice Roll Showcase, Combat Pacing & Readable Consequences
 - **Mode:** `lite` — Focused UI/UX polish inside `src/dnd2d/ui/` (2–3 files) using existing `CombatEvent` and `RollResult` data, with zero changes to `core/` rules or JSON schemas.
-- **Status:** `Complete` (Rev 2 explicitly approved and completed on 2026-12-24)
+- **Status:** `Draft` (Rev 3 — deferred card/log resolution after die settles)
 
 ---
 
@@ -29,8 +29,9 @@ Improve combat readability and tabletop feel in `CombatScene` by slowing down tu
    - Whenever any combat action executes (player or enemy), the center panel displays a dedicated dice showcase driven directly by the real `CombatEvent` and its `RollResult` fields (`attack_roll`, `damage_roll`, `heal_roll`).
    - Renders a large geometric polyhedral die (d20 polygon for attack rolls, distinct polygon for damage/heal dice) that animates briefly before settling on the actual rolled number.
    - Displays clear formula math (e.g., `d20 [14] + 5 = 19  vs  AC 15`) and a prominent verdict badge (`HIT!`, `CRITICAL HIT!` for nat 20, `CRITICAL MISS!` for nat 1, `MISS`, `AUTO-HIT`, `HEAL`, `DEFEND`), plus the resulting damage/heal/AC consequence and `DEFEATED!` indicator when applicable.
-2. **Visible Consequences on Target Cards**
-   - Affected target cards spawn bold floating consequence text (`-9`, `CRIT -15!`, `MISS`, `+7 HP`, `+3 AC`, `DEFEATED!`) that rises and fades smoothly using clamped `dt`.
+2. **Visible Consequences on Target Cards (Deferred Until After Die Settles)**
+   - While the die is tumbling (and for a brief `~0.22s` beat after it settles on the rolled face), combatant cards and the combat log continue displaying their **pre-action visual snapshot** (HP, AC bonus, alive/defeated state) so card updates never spoil the roll before the die stops.
+   - Right after the die stops (`~0.22s` post-settle delay, or immediately when the player clicks/presses `Space` to reveal the result), the affected cards resolve simultaneously: HP bars / `DEFENDING` / `DEFEATED` states update, the red/gold/green/cyan impact flash fires, bold floating consequence text (`-9 DMG`, `CRIT -15!`, `MISS`, `+7 HP`, `+3 AC`, `DEFEATED!`) spawns over the target card, and the new combat log entries appear.
    - Active attacker and target cards remain visually highlighted during the roll showcase so it is immediately obvious who acted on whom.
 3. **Explicit "Continue" Confirmation & Slower Combat Pacing (BG3-Style)**
    - The dice showcase uses a two-step flow:
@@ -50,22 +51,17 @@ Improve combat readability and tabletop feel in `CombatScene` by slowing down tu
 ## Proposed Plan
 
 - **Update `src/dnd2d/ui/dice_showcase.py`:**
-  - Change `DiceShowcase` from auto-dismiss to **explicit Continue** (`require_continue: bool = True` by default):
-    - Increase default `roll_duration` from `0.55s` to `0.85s` with a slightly slower, more readable die tumble rate.
-    - When `elapsed >= roll_duration`, settle into the **Result** phase and hold indefinitely until `advance()` is called.
-    - Calling `advance()` during the `rolling` phase snaps straight to the `result` phase (`elapsed = roll_duration`); calling `advance()` during the `result` phase dismisses the showcase so the next turn proceeds.
-    - Render a prominent clickable **`Continue  [Space]`** button at the bottom of the showcase panel during the `result` phase (exposing `continue_button_rect` for hit-testing and hover state).
-  - Increase `FloatingPopup` default duration from `1.25s` to `2.0s`.
+  - Add an `impact_delay: float = 0.22` beat right after `roll_duration` (`0.85s`) and expose `is_impact_ready` (`elapsed >= roll_duration + impact_delay`).
+  - Keep `advance()` snapping straight past `roll_duration + impact_delay` when clicked during rolling so revealing the result also resolves the cards immediately.
 - **Update `src/dnd2d/ui/combat_scene.py`:**
-  - Increase default `enemy_turn_delay` from `0.65s` to `1.0s` so enemies clearly announce their turn before rolling.
-  - Route `Space`/`Enter` and left-clicks during an active showcase through `dice_showcase.advance()` (during rolling -> snap to result; during result -> require clicking the **Continue** button or pressing `Space`/`Enter` to advance).
-  - Keep action panel hint updated (`Click Continue or press Space/Enter to proceed`).
+  - Snapshot pre-action display stats (`hp`, `temp_ac_bonus`, `is_alive`) and `log` length right before calling `perform_action()`.
+  - Hold `_pending_feedback_events` instead of spawning flashes/popups immediately; keep cards and the combat log rendering the pre-action snapshot until `dice_showcase.is_impact_ready` becomes True (or the showcase is skipped/cleared).
+  - The moment `is_impact_ready` triggers, resolve the snapshot, reveal the new log entries, and fire `_spawn_feedback_for_events(...)` (card flash + `FloatingPopup`) so the visual impact lands right after the die stops spinning!
 - **Update `tests/test_smoke_ui.py`:**
-  - Verify the showcase stays held indefinitely in the `result` phase across repeated `update(0.1)` calls until explicitly advanced.
-  - Verify clicking/pressing `Space` during `rolling` snaps to `result` (does not dismiss), and clicking `continue_button_rect` or pressing `Space` in `result` dismisses the showcase and unlocks the next turn.
+  - Verify that during the `rolling` phase, target card display state still shows pre-action HP/status and `scene.popups` is empty (no premature spoiler), and once `elapsed` passes `roll_duration + impact_delay` (or player clicks to reveal), the card display updates and popups spawn.
 - **Verification strategy:**
   - `python -m pytest -v` (all tests including updated headless smoke tests).
-  - Manual Playtest Checklist confirming multi-enemy turns (like 3+ Goblins acting first) are completely readable one roll at a time.
+  - Manual Playtest Checklist confirming zero premature spoilers while the die is spinning and crisp impact right after it settles.
 
 ---
 
