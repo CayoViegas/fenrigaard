@@ -12,10 +12,10 @@
 The full prototype vision (character creation, tavern party hub, random-enemy dungeon mission with branching dice-driven events, progression, tactical grid evolution, and future Event Builder) is intentionally split into playable, testable milestones, each delivered as its own spec:
 
 1. **M1 (`spec-001`, this spec):** Project foundation + D&D 5e core (dice, ability scores, modifiers, checks, distance-free turn-based combat) + data-driven JSON schemas (including asset keys) + **playable 1-encounter combat arena in `pygame-ce`**.
-2. **M2 (`spec-002`):** D&D 5e Character Creation (race, class, ability scores) + **Tavern Hub** (recruit other class companions into the party, inspect sheets, rest, launch mission).
-3. **M3 (`spec-003`):** **Data-driven Branching Event & Skill-Check Engine** (JSON schema designed for a future Event Builder: narrative nodes, choices, attribute/skill dice rolls, multiple outcomes, flags, and combat triggers) + playable Event UI.
-4. **M4 (`spec-004`):** **Full Dungeon Mission** (multi-room progression, random enemy encounter tables, mixing narrative events + traps/checks + combat + multiple mission endings returning to the Tavern).
-5. **M5 (`spec-005`):** **D&D 5e Progression & Persistence** (XP, level-up, basic loot/equipment, save/load).
+2. **M2 (`spec-003`):** D&D 5e Character Creation (race, class, ability scores) + **Tavern Hub** (recruit other class companions into the party, inspect sheets, rest, launch mission).
+3. **M3 (`spec-004`):** **Data-driven Branching Event & Skill-Check Engine** (JSON schema designed for a future Event Builder: narrative nodes, choices, attribute/skill dice rolls, multiple outcomes, flags, and combat triggers) + playable Event UI.
+4. **M4 (`spec-005`):** **Full Dungeon Mission** (multi-room progression, random enemy encounter tables, mixing narrative events + traps/checks + combat + multiple mission endings returning to the Tavern).
+5. **M5 (`spec-006`):** **D&D 5e Progression & Persistence** (XP, level-up, basic loot/equipment, save/load).
 6. *(Future Milestones — with dedicated planning & research):* **Tactical Grid & Distance Combat** (introducing positioning, movement speed, and range) and **Event Builder** tool authoring directly into M3's JSON event schema.
 
 ---

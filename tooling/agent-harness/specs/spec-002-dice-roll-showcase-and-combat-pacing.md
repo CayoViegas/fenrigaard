@@ -3,7 +3,7 @@
 - **Identifier:** `spec-002`
 - **Title:** BG3-Style Dice Roll Showcase, Combat Pacing & Readable Consequences
 - **Mode:** `lite` — Focused UI/UX polish inside `src/dnd2d/ui/` (2–3 files) using existing `CombatEvent` and `RollResult` data, with zero changes to `core/` rules or JSON schemas.
-- **Status:** `Approved` (explicitly approved by user on 2026-12-24)
+- **Status:** `Complete` (explicitly approved by user on 2026-12-24; completed 2026-12-24)
 
 ---
 
@@ -84,3 +84,28 @@ Improve combat readability and tabletop feel in `CombatScene` by slowing down tu
 - 3D physics-simulated dice (2D stylized polyhedral die animation is clean, crisp, and fast in `pygame-ce`).
 - Sound effects / dice rattle audio (deferred to a future audio polish spec).
 - Character creation, Tavern hub, or narrative events (upcoming `spec-003+`).
+
+---
+
+## Delivery & Verification
+
+### Files Created / Modified
+- Created `src/dnd2d/ui/dice_showcase.py` (`DiceShowcase` center-screen animated polyhedral d20/damage/heal/shield showcase with formula math, verdict pills, critical highlights, and `FloatingPopup` rising consequence callouts).
+- Updated `src/dnd2d/ui/combat_scene.py` (integrated `DiceShowcase`, floating popups over target cards, attacker/target spotlighting during rolls, slower enemy turn pacing `0.65s` gated on showcase completion, click/`Space`/`Enter` skip, larger font `23` and `MOUSEWHEEL` scrolling for the Dice & Combat Log).
+- Updated `tests/test_smoke_ui.py` (added headless smoke test for showcase rolling/result phases, click skip, enemy turn gating, popup decay, and combat log scrolling).
+- Updated `tooling/agent-harness/specs/spec-001-core-foundation-and-dice-combat.md` (incremented future roadmap spec numbers `M2`–`M5` to `spec-003`–`spec-006`).
+
+### Automated Verification
+- **Automated (`pytest`) & Headless Smoke — Verified:** `python -m pytest -v` -> **86 passed in 1.02s** (80 pure-logic/loader tests + 6 headless `SDL_VIDEODRIVER=dummy` UI/boundary tests; zero `pygame` imports in `src/dnd2d/core/` and `src/dnd2d/data_loader/`).
+
+### Manual Playtest Checklist (`User Playtest Needed`)
+1. Launch from the project root in Windows PowerShell:
+   ```powershell
+   $env:PYTHONPATH="src"; python -m dnd2d
+   ```
+2. Trigger an attack (click an enemy or press `Enter`) and confirm a large polyhedral d20 appears in the center arena, tumbles briefly (~0.55s), locks onto the true die face, shows `d20 [X] + mod = total vs AC Y`, displays a bold verdict pill (`HIT!`, `CRITICAL HIT!`, `MISS`, `CRITICAL MISS!`), and shows the damage formula below.
+3. Confirm floating consequence popups (`-X DMG`, `CRIT -X!`, `MISS`, `+X HP`, `+X AC`, `DEFEATED!`) rise cleanly over the affected card while attacker and target cards are highlighted.
+4. Confirm enemy turns wait until the previous roll showcase finishes plus a brief pause (~0.65s), making every enemy roll easy to follow.
+5. Click anywhere or press `Space`/`Enter` mid-showcase to confirm instant skip works without accidentally triggering the next character's action.
+6. Verify the **Dice & Combat Log** is comfortably readable and scrolls smoothly with the mouse wheel.
+
