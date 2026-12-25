@@ -3,7 +3,7 @@
 - **Identifier:** `spec-002`
 - **Title:** BG3-Style Dice Roll Showcase, Combat Pacing & Readable Consequences
 - **Mode:** `lite` — Focused UI/UX polish inside `src/dnd2d/ui/` (2–3 files) using existing `CombatEvent` and `RollResult` data, with zero changes to `core/` rules or JSON schemas.
-- **Status:** `Draft` (Rev 3 — deferred card/log resolution after die settles)
+- **Status:** `Complete` (Rev 3 explicitly approved and completed on 2026-12-24)
 
 ---
 
@@ -91,20 +91,19 @@ Improve combat readability and tabletop feel in `CombatScene` by slowing down tu
 ## Delivery & Verification
 
 ### Files Created / Modified
-- `src/dnd2d/ui/dice_showcase.py` (`DiceShowcase` with `0.85s` ease-out rolling tumble, indefinite Result hold, explicit clickable **`Continue [Space]`** button, two-step `advance()` so clicking/Space during rolling reveals the result without dismissing it unread, and `2.0s` `FloatingPopup` consequence callouts).
-- `src/dnd2d/ui/combat_scene.py` (slower `1.0s` pre-action enemy turn beat, explicit Continue button + `Space`/`Enter` progression after every roll, attacker/target card highlighting, larger font `23` and `MOUSEWHEEL` scrolling for the Dice & Combat Log).
-- `tests/test_smoke_ui.py` (verified indefinite hold in Result phase across repeated `update()` calls, click-during-rolling snapping to Result without dismissing, outside-click safety, and Continue button dismissal).
+- `src/dnd2d/ui/dice_showcase.py` (`DiceShowcase` with `0.85s` ease-out rolling tumble, `0.22s` post-settle impact delay, indefinite Result hold with clickable **`Continue [Space]`** button, two-step `advance()`, and `2.0s` `FloatingPopup` callouts).
+- `src/dnd2d/ui/combat_scene.py` (pre-action `_DisplaySnapshot` + deferred combat log reveal and deferred card flash/popups until `is_impact_ready`, slower `1.0s` pre-action enemy turn beat, explicit Continue button + `Space`/`Enter` progression, and larger scrollable Dice & Combat Log).
+- `tests/test_smoke_ui.py` (verified zero premature HP/popup spoiler during rolling phase, deferred impact resolving after settle or reveal click, indefinite hold in Result phase, outside-click safety, and Continue button dismissal).
 
 ### Automated Verification
-- **Automated (`pytest`) & Headless Smoke — Verified:** `python -m pytest -v` -> **86 passed in 1.05s** (zero `pygame` imports in `src/dnd2d/core/` and `src/dnd2d/data_loader/`).
+- **Automated (`pytest`) & Headless Smoke — Verified:** `python -m pytest -v` -> **86 passed in 1.01s** (zero `pygame` imports in `src/dnd2d/core/` and `src/dnd2d/data_loader/`).
 
 ### Manual Playtest Checklist (`User Playtest Needed`)
 1. Launch from the project root in Windows PowerShell:
    ```powershell
    $env:PYTHONPATH="src"; python -m dnd2d
    ```
-2. Start a fight (especially when multiple enemies win initiative) and confirm each enemy pauses ~1.0s announcing its turn, tumbles the d20 (~0.85s), and **stops indefinitely** on the Result screen until you click **Continue [Space]** or press `Space`/`Enter`.
-3. Confirm clicking anywhere *outside* the **Continue** button during the Result phase does not accidentally dismiss the roll.
-4. Confirm clicking or pressing `Space`/`Enter` *during* the rolling animation snaps cleanly to the Result phase (and does not skip reading the result).
-5. Confirm floating consequence popups (`-X DMG`, `CRIT -X!`, `MISS`, `+X HP`, `+X AC`, `DEFEATED!`) stay visible long enough (`~2.0s`) to read clearly alongside the center roll.
+2. Trigger an attack (or watch an enemy attack) and confirm that **while the d20 is spinning**, the target card's HP bar, `DEFEATED`/`DEFENDING` badges, popups, and combat log do **not** update early.
+3. Confirm that right after the d20 stops spinning (`+0.22s`), the target card updates HP/status, flashes, spawns the floating popup (`-X DMG`, `CRIT -X!`, `MISS`, `+X HP`, `DEFEATED!`), and reveals the combat log line simultaneously.
+4. Confirm the Result screen stays held until you click **Continue [Space]** or press `Space`/`Enter`.
 
