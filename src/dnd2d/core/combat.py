@@ -19,9 +19,9 @@ from dnd2d.core.rules import Ability, proficiency_bonus
 
 _STARTER_PARTY_PRESETS: tuple[tuple[str, str, str, str], ...] = (
     ("party_fighter", "Aldric", "fighter", "human"),
-    ("party_wizard", "Lyra", "wizard", "elf"),
-    ("party_rogue", "Pip", "rogue", "halfling"),
-    ("party_cleric", "Bram", "cleric", "dwarf"),
+    ("party_wizard", "Lyra", "wizard", "high_elf"),
+    ("party_rogue", "Pip", "rogue", "lightfoot_halfling"),
+    ("party_cleric", "Bram", "cleric", "hill_dwarf"),
 )
 
 
@@ -58,7 +58,7 @@ def build_starter_party(data: GameData) -> list[Combatant]:
         char_class = data.classes[class_id]
         race = data.races[race_id]
         abilities = char_class.base_abilities.with_bonuses(race.ability_bonuses)
-        max_hp = max(1, char_class.hit_die + abilities.modifier(Ability.CON))
+        max_hp = max(1, char_class.hit_die + abilities.modifier(Ability.CON) + race.hp_bonus)
 
         party.append(
             Combatant(

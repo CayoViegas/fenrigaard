@@ -40,6 +40,7 @@ class Race:
     id: str
     name: str
     ability_bonuses: dict[Ability, int]
+    hp_bonus: int = 0
     description: str = ""
 
 
@@ -173,6 +174,20 @@ class CombatState:
 
 
 @dataclass(frozen=True)
+class CompanionTemplate:
+    """Recruitable companion definition loaded from JSON."""
+
+    id: str
+    name: str
+    race_id: str
+    class_id: str
+    sprite_id: str
+    abilities: AbilityScores
+    bio: str = ""
+    tavern_greeting: str = ""
+
+
+@dataclass(frozen=True)
 class GameData:
     """Immutable registry of all validated game data loaded from JSON."""
 
@@ -181,3 +196,4 @@ class GameData:
     actions: dict[str, Action]
     enemies: dict[str, EnemyTemplate]
     encounters: dict[str, EncounterPool]
+    companions: dict[str, CompanionTemplate] = field(default_factory=dict)

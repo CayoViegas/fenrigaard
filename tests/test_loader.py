@@ -130,6 +130,28 @@ def _create_valid_data_dir(tmp_path: Path) -> Path:
             }
         ],
     )
+    _write_json(
+        tmp_path / "companions.json",
+        [
+            {
+                "id": "comp_fighter",
+                "name": "Aldric",
+                "race_id": "human",
+                "class_id": "fighter",
+                "sprite_id": "class_fighter",
+                "abilities": {
+                    "STR": 15,
+                    "DEX": 12,
+                    "CON": 14,
+                    "INT": 8,
+                    "WIS": 10,
+                    "CHA": 10,
+                },
+                "bio": "A steady veteran blade.",
+                "tavern_greeting": "Ready for the next contract.",
+            }
+        ],
+    )
     return tmp_path
 
 
@@ -138,8 +160,41 @@ class TestRealGameData:
         data = load_game_data(REAL_DATA_DIR)
 
         assert isinstance(data, GameData)
-        assert set(data.races.keys()) == {"human", "elf", "dwarf", "halfling"}
-        assert set(data.classes.keys()) == {"fighter", "wizard", "rogue", "cleric"}
+        assert set(data.races.keys()) == {
+            "human",
+            "high_elf",
+            "wood_elf",
+            "drow",
+            "half_elf",
+            "hill_dwarf",
+            "mountain_dwarf",
+            "lightfoot_halfling",
+            "strongheart_halfling",
+            "asmodeus_tiefling",
+            "zariel_tiefling",
+            "forest_gnome",
+            "rock_gnome",
+            "dragonborn",
+            "half_orc",
+            "githyanki",
+        }
+        assert data.races["hill_dwarf"].hp_bonus == 1
+        assert set(data.classes.keys()) == {
+            "barbarian",
+            "bard",
+            "cleric",
+            "druid",
+            "fighter",
+            "monk",
+            "paladin",
+            "ranger",
+            "rogue",
+            "sorcerer",
+            "warlock",
+            "wizard",
+        }
+        assert len(data.companions) == 12
+        assert {c.class_id for c in data.companions.values()} == set(data.classes.keys())
         assert {"goblin", "skeleton", "orc", "bandit", "giant_rat"}.issubset(
             data.enemies.keys()
         )
@@ -238,6 +293,43 @@ class TestLoaderValidation:
         _write_json(data_dir / "encounters.json", encounters)
 
         with pytest.raises(ValueError, match="dragon"):
+            load_game_data(data_dir)
+
+    def test_race_negative_hp_bonus_raises_value_error(self, tmp_path: Path) -> None:
+        data_dir = _create_valid_data_dir(tmp_path)
+        races = json.loads((data_dir / "races.json").read_text(encoding="utf-8"))
+        races[0]["hp_bonus"] = -1
+        _write_json(data_dir / "races.json", races)
+
+        with pytest.raises(ValueError, match="hp_bonus"):
+            load_game_data(data_dir)
+
+    def test_companion_unknown_race_or_class_raises_value_error(self, tmp_path: Path) -> None:
+        data_dir = _create_valid_data_dir(tmp_path)
+        companions = json.loads((data_dir / "companions.json").read_text(encoding="utf-8"))
+        companions[0]["race_id"] = "centaur"
+        _write_json(data_dir / "companions.json", companions)
+
+        with pytest.raises(ValueError, match="centaur"):
+            load_game_data(data_dir)
+
+        sub_dir = tmp_path / "sub"
+        sub_dir.mkdir()
+        data_dir2 = _create_valid_data_dir(sub_dir)
+        companions2 = json.loads((data_dir2 / "companions.json").read_text(encoding="utf-8"))
+        companions2[0]["class_id"] = "artificer"
+        _write_json(data_dir2 / "companions.json", companions2)
+
+        with pytest.raises(ValueError, match="artificer"):
+            load_game_data(data_dir2)
+
+    def test_companion_duplicate_id_raises_value_error(self, tmp_path: Path) -> None:
+        data_dir = _create_valid_data_dir(tmp_path)
+        companions = json.loads((data_dir / "companions.json").read_text(encoding="utf-8"))
+        companions.append(dict(companions[0]))
+        _write_json(data_dir / "companions.json", companions)
+
+        with pytest.raises(ValueError, match="Duplicate"):
             load_game_data(data_dir)
 
 

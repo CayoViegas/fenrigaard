@@ -13,30 +13,140 @@
     "description": "Adaptable and ambitious folk with balanced aptitude across every discipline."
   },
   {
-    "id": "elf",
-    "name": "Elf",
+    "id": "high_elf",
+    "name": "High Elf",
     "ability_bonuses": {
       "DEX": 2,
       "INT": 1
     },
-    "description": "Graceful and keen-minded wanderers attuned to agility and arcane lore."
+    "description": "Graceful scholars of ancient arcane traditions with keen intellect and reflexes."
   },
   {
-    "id": "dwarf",
-    "name": "Dwarf",
+    "id": "wood_elf",
+    "name": "Wood Elf",
     "ability_bonuses": {
-      "CON": 2,
+      "DEX": 2,
       "WIS": 1
     },
-    "description": "Stout and resilient defenders forged in mountain holds."
+    "description": "Fleet-footed forest wardens guided by sharp senses and primal intuition."
   },
   {
-    "id": "halfling",
-    "name": "Halfling",
+    "id": "drow",
+    "name": "Drow",
     "ability_bonuses": {
       "DEX": 2,
       "CHA": 1
     },
-    "description": "Nimble and spirited travelers who slip past danger with uncanny luck."
+    "description": "Cunning Underdark elves known for deadly poise and commanding presence."
+  },
+  {
+    "id": "half_elf",
+    "name": "Half-Elf",
+    "ability_bonuses": {
+      "CHA": 2,
+      "DEX": 1,
+      "CON": 1
+    },
+    "description": "Charismatic wanderers blending elven grace with human resilience."
+  },
+  {
+    "id": "hill_dwarf",
+    "name": "Hill Dwarf",
+    "ability_bonuses": {
+      "CON": 2,
+      "WIS": 1
+    },
+    "hp_bonus": 1,
+    "description": "Stout and perceptive defenders gifted with exceptional vitality (+1 max HP)."
+  },
+  {
+    "id": "mountain_dwarf",
+    "name": "Mountain Dwarf",
+    "ability_bonuses": {
+      "CON": 2,
+      "STR": 2
+    },
+    "description": "Broad-shouldered clan warriors forged in harsh highland strongholds."
+  },
+  {
+    "id": "lightfoot_halfling",
+    "name": "Lightfoot Halfling",
+    "ability_bonuses": {
+      "DEX": 2,
+      "CHA": 1
+    },
+    "description": "Nimble and affable travelers who slip past danger with uncanny charm."
+  },
+  {
+    "id": "strongheart_halfling",
+    "name": "Strongheart Halfling",
+    "ability_bonuses": {
+      "DEX": 2,
+      "CON": 1
+    },
+    "description": "Hardy halflings with a stout constitution and unflinching resolve."
+  },
+  {
+    "id": "asmodeus_tiefling",
+    "name": "Asmodeus Tiefling",
+    "ability_bonuses": {
+      "CHA": 2,
+      "INT": 1
+    },
+    "description": "Infernal-blooded schemers wielding sharp minds and fiery force of will."
+  },
+  {
+    "id": "zariel_tiefling",
+    "name": "Zariel Tiefling",
+    "ability_bonuses": {
+      "CHA": 2,
+      "STR": 1
+    },
+    "description": "Martial tieflings shaped by Avernus, combining fierce strength with charisma."
+  },
+  {
+    "id": "forest_gnome",
+    "name": "Forest Gnome",
+    "ability_bonuses": {
+      "INT": 2,
+      "DEX": 1
+    },
+    "description": "Quick-witted woodland illusionists gifted with deft hands and clever minds."
+  },
+  {
+    "id": "rock_gnome",
+    "name": "Rock Gnome",
+    "ability_bonuses": {
+      "INT": 2,
+      "CON": 1
+    },
+    "description": "Inventive tinkerers with tireless curiosity and surprising toughness."
+  },
+  {
+    "id": "dragonborn",
+    "name": "Dragonborn",
+    "ability_bonuses": {
+      "STR": 2,
+      "CHA": 1
+    },
+    "description": "Proud draconic warriors whose mighty stature commands respect on any battlefield."
+  },
+  {
+    "id": "half_orc",
+    "name": "Half-Orc",
+    "ability_bonuses": {
+      "STR": 2,
+      "CON": 1
+    },
+    "description": "Relentless combatants driven by raw physical power and iron endurance."
+  },
+  {
+    "id": "githyanki",
+    "name": "Githyanki",
+    "ability_bonuses": {
+      "STR": 2,
+      "INT": 1
+    },
+    "description": "Astral raiders disciplined in both martial mastery and psionic focus."
   }
 ]

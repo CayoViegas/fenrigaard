@@ -11,6 +11,7 @@ from dnd2d.core.models import (
     Action,
     ActionType,
     CharacterClass,
+    CompanionTemplate,
     EncounterEntry,
     EncounterPool,
     EnemyTemplate,
@@ -115,11 +116,18 @@ def _load_races(data_dir: Path) -> dict[str, Race]:
                 )
             bonuses[ability] = bonus
 
+        hp_bonus = item.get("hp_bonus", 0)
+        if isinstance(hp_bonus, bool) or not isinstance(hp_bonus, int) or hp_bonus < 0:
+            raise ValueError(
+                f"Field 'hp_bonus' in race '{race_id}' must be an integer >= 0, got {hp_bonus!r}."
+            )
+
         description = str(item.get("description", ""))
         races[race_id] = Race(
             id=race_id,
             name=name,
             ability_bonuses=bonuses,
+            hp_bonus=hp_bonus,
             description=description,
         )
     return races
@@ -355,6 +363,46 @@ def _load_encounters(data_dir: Path, enemies: dict[str, EnemyTemplate]) -> dict[
     return encounters
 
 
+def _load_companions(
+    data_dir: Path,
+    races: dict[str, Race],
+    classes: dict[str, CharacterClass],
+) -> dict[str, CompanionTemplate]:
+    companions: dict[str, CompanionTemplate] = {}
+    for idx, item in enumerate(_read_json_list(data_dir, "companions.json")):
+        ctx = f"companions.json[{idx}]"
+        comp_id = _require_str(item, "id", ctx)
+        if comp_id in companions:
+            raise ValueError(f"Duplicate companion id '{comp_id}' in companions.json.")
+
+        comp_ctx = f"companion '{comp_id}'"
+        name = _require_str(item, "name", comp_ctx)
+        race_id = _require_str(item, "race_id", comp_ctx)
+        if race_id not in races:
+            raise ValueError(f"Unknown race id '{race_id}' referenced by {comp_ctx}.")
+
+        class_id = _require_str(item, "class_id", comp_ctx)
+        if class_id not in classes:
+            raise ValueError(f"Unknown class id '{class_id}' referenced by {comp_ctx}.")
+
+        sprite_id = _require_str(item, "sprite_id", comp_ctx)
+        if "abilities" not in item:
+            raise ValueError(f"Missing required field 'abilities' in {comp_ctx}.")
+        abilities = _parse_ability_scores(item["abilities"], f"{comp_ctx}.abilities")
+
+        companions[comp_id] = CompanionTemplate(
+            id=comp_id,
+            name=name,
+            race_id=race_id,
+            class_id=class_id,
+            sprite_id=sprite_id,
+            abilities=abilities,
+            bio=str(item.get("bio", "")),
+            tavern_greeting=str(item.get("tavern_greeting", "")),
+        )
+    return companions
+
+
 def load_game_data(data_dir: Path) -> GameData:
     """Load and validate all JSON game data registries from `data_dir`."""
     base_dir = Path(data_dir)
@@ -366,6 +414,7 @@ def load_game_data(data_dir: Path) -> GameData:
     classes = _load_classes(base_dir, actions)
     enemies = _load_enemies(base_dir, actions)
     encounters = _load_encounters(base_dir, enemies)
+    companions = _load_companions(base_dir, races, classes)
 
     return GameData(
         races=races,
@@ -373,4 +422,5 @@ def load_game_data(data_dir: Path) -> GameData:
         actions=actions,
         enemies=enemies,
         encounters=encounters,
+        companions=companions,
     )

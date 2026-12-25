@@ -1,0 +1,206 @@
+[
+  {
+    "id": "comp_fighter",
+    "name": "Aldric",
+    "race_id": "human",
+    "class_id": "fighter",
+    "sprite_id": "class_fighter",
+    "abilities": {
+      "STR": 15,
+      "DEX": 12,
+      "CON": 14,
+      "INT": 8,
+      "WIS": 10,
+      "CHA": 10
+    },
+    "bio": "A seasoned caravan guard who holds the line with steel, shield, and calm resolve.",
+    "tavern_greeting": "My sword arm is steady whenever you need a frontline."
+  },
+  {
+    "id": "comp_wizard",
+    "name": "Lyra",
+    "race_id": "high_elf",
+    "class_id": "wizard",
+    "sprite_id": "class_wizard",
+    "abilities": {
+      "STR": 8,
+      "DEX": 14,
+      "CON": 12,
+      "INT": 15,
+      "WIS": 12,
+      "CHA": 10
+    },
+    "bio": "An academy prodigy researching ancient ruins and perfecting evocation spells.",
+    "tavern_greeting": "Care for arcane precision? Few threats survive a well-placed bolt."
+  },
+  {
+    "id": "comp_rogue",
+    "name": "Pip",
+    "race_id": "lightfoot_halfling",
+    "class_id": "rogue",
+    "sprite_id": "class_rogue",
+    "abilities": {
+      "STR": 10,
+      "DEX": 15,
+      "CON": 12,
+      "INT": 12,
+      "WIS": 10,
+      "CHA": 14
+    },
+    "bio": "A quick-fingered scout who knows every alley, ambush point, and weak seam in plate armor.",
+    "tavern_greeting": "Point me at the biggest target and watch their blind side vanish."
+  },
+  {
+    "id": "comp_cleric",
+    "name": "Bram",
+    "race_id": "hill_dwarf",
+    "class_id": "cleric",
+    "sprite_id": "class_cleric",
+    "abilities": {
+      "STR": 14,
+      "DEX": 10,
+      "CON": 14,
+      "INT": 8,
+      "WIS": 15,
+      "CHA": 12
+    },
+    "bio": "A stout forge-priest equally ready to mend shattered bones or crush goblins with his mace.",
+    "tavern_greeting": "No sensible adventurer leaves the hearth without a healer."
+  },
+  {
+    "id": "comp_barbarian",
+    "name": "Krag",
+    "race_id": "half_orc",
+    "class_id": "barbarian",
+    "sprite_id": "class_barbarian",
+    "abilities": {
+      "STR": 15,
+      "DEX": 14,
+      "CON": 14,
+      "INT": 8,
+      "WIS": 10,
+      "CHA": 10
+    },
+    "bio": "A towering highland raider who laughs at pain and cleaves through enemy ranks.",
+    "tavern_greeting": "Point me toward the loudest fight and keep the ale cold."
+  },
+  {
+    "id": "comp_bard",
+    "name": "Seraphina",
+    "race_id": "half_elf",
+    "class_id": "bard",
+    "sprite_id": "class_bard",
+    "abilities": {
+      "STR": 8,
+      "DEX": 14,
+      "CON": 12,
+      "INT": 10,
+      "WIS": 12,
+      "CHA": 15
+    },
+    "bio": "A wandering duelist and balladeer who turns every skirmish into an unforgettable tale.",
+    "tavern_greeting": "Every legendary company needs a chronicler—preferably one with a rapier."
+  },
+  {
+    "id": "comp_druid",
+    "name": "Sylva",
+    "race_id": "wood_elf",
+    "class_id": "druid",
+    "sprite_id": "class_druid",
+    "abilities": {
+      "STR": 10,
+      "DEX": 12,
+      "CON": 14,
+      "INT": 12,
+      "WIS": 15,
+      "CHA": 8
+    },
+    "bio": "A serene grove-warden drawn to the frontier by rumors of unnatural blight.",
+    "tavern_greeting": "The roots whisper of danger ahead. Let the wilds stand beside you."
+  },
+  {
+    "id": "comp_monk",
+    "name": "Tenzin",
+    "race_id": "githyanki",
+    "class_id": "monk",
+    "sprite_id": "class_monk",
+    "abilities": {
+      "STR": 10,
+      "DEX": 15,
+      "CON": 12,
+      "INT": 8,
+      "WIS": 15,
+      "CHA": 10
+    },
+    "bio": "An ascetic traveler who abandoned astral conquest for quiet mastery of body and mind.",
+    "tavern_greeting": "Steel dulls. Discipline does not. I will walk with your party."
+  },
+  {
+    "id": "comp_paladin",
+    "name": "Aurelia",
+    "race_id": "dragonborn",
+    "class_id": "paladin",
+    "sprite_id": "class_paladin",
+    "abilities": {
+      "STR": 15,
+      "DEX": 10,
+      "CON": 14,
+      "INT": 8,
+      "WIS": 10,
+      "CHA": 14
+    },
+    "bio": "A gold-scaled oathkeeper sworn to shield travelers and smite creeping darkness.",
+    "tavern_greeting": "If your cause is just, my hammer and oath are yours."
+  },
+  {
+    "id": "comp_ranger",
+    "name": "Thorn",
+    "race_id": "drow",
+    "class_id": "ranger",
+    "sprite_id": "class_ranger",
+    "abilities": {
+      "STR": 10,
+      "DEX": 15,
+      "CON": 14,
+      "INT": 10,
+      "WIS": 14,
+      "CHA": 8
+    },
+    "bio": "A sharp-eyed surface tracker who hunts monsters from the shadows with a yew longbow.",
+    "tavern_greeting": "I have been tracking goblin trails all week. Need an archer?"
+  },
+  {
+    "id": "comp_sorcerer",
+    "name": "Vesper",
+    "race_id": "asmodeus_tiefling",
+    "class_id": "sorcerer",
+    "sprite_id": "class_sorcerer",
+    "abilities": {
+      "STR": 8,
+      "DEX": 14,
+      "CON": 14,
+      "INT": 10,
+      "WIS": 10,
+      "CHA": 15
+    },
+    "bio": "An unpredictable wild-born mage whose infernal heritage sparks with elemental fire.",
+    "tavern_greeting": "Subtlety is overrated. Bring me along if you want fireworks."
+  },
+  {
+    "id": "comp_warlock",
+    "name": "Malakor",
+    "race_id": "zariel_tiefling",
+    "class_id": "warlock",
+    "sprite_id": "class_warlock",
+    "abilities": {
+      "STR": 8,
+      "DEX": 14,
+      "CON": 14,
+      "INT": 10,
+      "WIS": 10,
+      "CHA": 15
+    },
+    "bio": "A calculating pact-bearer who trades in forbidden power and unerring eldritch blasts.",
+    "tavern_greeting": "My patron finds your venture amusing. I accept your terms."
+  }
+]

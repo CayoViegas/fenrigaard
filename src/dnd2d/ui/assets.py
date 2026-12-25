@@ -23,6 +23,34 @@ class _PlaceholderStyle:
 
 
 _KNOWN_STYLES: dict[str, _PlaceholderStyle] = {
+    "class_barbarian": _PlaceholderStyle(
+        bg=(148, 52, 42),
+        accent=(238, 152, 92),
+        border=(232, 184, 96),
+        shape="axe",
+        initials="BB",
+    ),
+    "class_bard": _PlaceholderStyle(
+        bg=(126, 48, 108),
+        accent=(236, 156, 214),
+        border=(238, 198, 96),
+        shape="lute",
+        initials="BD",
+    ),
+    "class_cleric": _PlaceholderStyle(
+        bg=(148, 114, 42),
+        accent=(246, 232, 176),
+        border=(255, 244, 204),
+        shape="cross",
+        initials="CL",
+    ),
+    "class_druid": _PlaceholderStyle(
+        bg=(42, 104, 58),
+        accent=(146, 224, 134),
+        border=(204, 222, 148),
+        shape="leaf",
+        initials="DR",
+    ),
     "class_fighter": _PlaceholderStyle(
         bg=(48, 86, 138),
         accent=(188, 206, 228),
@@ -30,12 +58,26 @@ _KNOWN_STYLES: dict[str, _PlaceholderStyle] = {
         shape="shield",
         initials="FT",
     ),
-    "class_wizard": _PlaceholderStyle(
-        bg=(76, 52, 138),
-        accent=(166, 138, 245),
-        border=(232, 194, 86),
-        shape="star",
-        initials="WZ",
+    "class_monk": _PlaceholderStyle(
+        bg=(164, 104, 38),
+        accent=(246, 206, 128),
+        border=(238, 220, 168),
+        shape="ring",
+        initials="MK",
+    ),
+    "class_paladin": _PlaceholderStyle(
+        bg=(56, 98, 166),
+        accent=(248, 226, 146),
+        border=(252, 226, 124),
+        shape="crest",
+        initials="PL",
+    ),
+    "class_ranger": _PlaceholderStyle(
+        bg=(54, 96, 62),
+        accent=(196, 214, 142),
+        border=(186, 164, 116),
+        shape="arrow",
+        initials="RN",
     ),
     "class_rogue": _PlaceholderStyle(
         bg=(36, 98, 74),
@@ -44,12 +86,26 @@ _KNOWN_STYLES: dict[str, _PlaceholderStyle] = {
         shape="diamond",
         initials="RG",
     ),
-    "class_cleric": _PlaceholderStyle(
-        bg=(148, 114, 42),
-        accent=(246, 232, 176),
-        border=(255, 244, 204),
-        shape="cross",
-        initials="CL",
+    "class_sorcerer": _PlaceholderStyle(
+        bg=(146, 44, 78),
+        accent=(246, 138, 92),
+        border=(244, 186, 94),
+        shape="flame",
+        initials="SR",
+    ),
+    "class_warlock": _PlaceholderStyle(
+        bg=(74, 38, 108),
+        accent=(198, 102, 232),
+        border=(162, 132, 226),
+        shape="eye",
+        initials="WL",
+    ),
+    "class_wizard": _PlaceholderStyle(
+        bg=(76, 52, 138),
+        accent=(166, 138, 245),
+        border=(232, 194, 86),
+        shape="star",
+        initials="WZ",
     ),
     "enemy_goblin": _PlaceholderStyle(
         bg=(62, 112, 52),
@@ -307,6 +363,125 @@ class AssetProvider:
             ]
             pygame.draw.polygon(surface, style.bg, points)
             pygame.draw.polygon(surface, style.accent, points, width=2)
+
+        elif style.shape == "axe":
+            # Double-bit battleaxe emblem
+            blade_left = [
+                (rect.left + 2, rect.top + 5),
+                (cx - 2, cy - ry // 3),
+                (cx - 2, cy + ry // 3),
+                (rect.left + 2, rect.bottom - 5),
+                (rect.left + rx // 4, cy),
+            ]
+            blade_right = [
+                (rect.right - 2, rect.top + 5),
+                (cx + 2, cy - ry // 3),
+                (cx + 2, cy + ry // 3),
+                (rect.right - 2, rect.bottom - 5),
+                (rect.right - rx // 4, cy),
+            ]
+            pygame.draw.polygon(surface, style.bg, blade_left)
+            pygame.draw.polygon(surface, style.bg, blade_right)
+            pygame.draw.polygon(surface, style.accent, blade_left, width=2)
+            pygame.draw.polygon(surface, style.accent, blade_right, width=2)
+            pygame.draw.line(surface, style.border, (cx, rect.top + 2), (cx, rect.bottom - 2), 3)
+
+        elif style.shape == "lute":
+            # Lyre / lute musical emblem
+            body_r = max(5, int(min(rx, ry) * 0.72))
+            body_cy = cy + ry // 5
+            pygame.draw.circle(surface, style.bg, (cx, body_cy), body_r)
+            pygame.draw.circle(surface, style.accent, (cx, body_cy), body_r, width=2)
+            neck_w = max(4, rx // 3)
+            neck_rect = pygame.Rect(cx - neck_w // 2, rect.top + 2, neck_w, body_cy - rect.top)
+            pygame.draw.rect(surface, style.bg, neck_rect, border_radius=2)
+            pygame.draw.rect(surface, style.accent, neck_rect, width=1, border_radius=2)
+            pygame.draw.line(surface, style.border, (cx - 2, rect.top + 4), (cx - 2, body_cy + body_r - 4), 1)
+            pygame.draw.line(surface, style.border, (cx + 2, rect.top + 4), (cx + 2, body_cy + body_r - 4), 1)
+
+        elif style.shape == "leaf":
+            # Primal leaf emblem
+            points = [
+                (cx, rect.top + 1),
+                (rect.right - 3, cy - ry // 5),
+                (rect.right - rx // 3, cy + ry // 2),
+                (cx, rect.bottom - 2),
+                (rect.left + rx // 3, cy + ry // 2),
+                (rect.left + 3, cy - ry // 5),
+            ]
+            pygame.draw.polygon(surface, style.bg, points)
+            pygame.draw.polygon(surface, style.accent, points, width=2)
+            pygame.draw.line(surface, style.accent, (cx, rect.top + 6), (cx, rect.bottom - 3), 2)
+
+        elif style.shape == "ring":
+            # Concentric disciplined ki rings
+            outer_r = min(rx, ry)
+            inner_r = max(4, int(outer_r * 0.56))
+            pygame.draw.circle(surface, style.bg, (cx, cy), outer_r)
+            pygame.draw.circle(surface, style.accent, (cx, cy), outer_r, width=2)
+            pygame.draw.circle(surface, style.border, (cx, cy), inner_r, width=2)
+
+        elif style.shape == "crest":
+            # Radiant paladin kite shield with golden sunburst bar
+            points = [
+                (cx, rect.top + 1),
+                (rect.right - 2, rect.top + ry // 3),
+                (rect.right - rx // 4, cy + ry // 3),
+                (cx, rect.bottom - 1),
+                (rect.left + rx // 4, cy + ry // 3),
+                (rect.left + 2, rect.top + ry // 3),
+            ]
+            pygame.draw.polygon(surface, style.bg, points)
+            pygame.draw.polygon(surface, style.accent, points, width=2)
+            pygame.draw.line(surface, style.border, (cx, rect.top + 4), (cx, rect.bottom - 4), 2)
+            pygame.draw.line(surface, style.border, (rect.left + 6, cy - 2), (rect.right - 6, cy - 2), 2)
+
+        elif style.shape == "arrow":
+            # Ranger fletched arrowhead chevron
+            points = [
+                (cx, rect.top + 1),
+                (rect.right - 2, cy + ry // 4),
+                (cx + rx // 3, cy + ry // 4),
+                (cx + rx // 3, rect.bottom - 2),
+                (cx, cy + ry // 2),
+                (cx - rx // 3, rect.bottom - 2),
+                (cx - rx // 3, cy + ry // 4),
+                (rect.left + 2, cy + ry // 4),
+            ]
+            pygame.draw.polygon(surface, style.bg, points)
+            pygame.draw.polygon(surface, style.accent, points, width=2)
+
+        elif style.shape == "flame":
+            # Sorcerer elemental flame emblem
+            points = [
+                (cx, rect.top + 1),
+                (cx + rx // 2, cy - ry // 4),
+                (rect.right - 3, cy + ry // 4),
+                (cx + rx // 3, rect.bottom - 2),
+                (cx, rect.bottom - 1),
+                (cx - rx // 3, rect.bottom - 2),
+                (rect.left + 3, cy + ry // 4),
+                (cx - rx // 2, cy - ry // 4),
+            ]
+            pygame.draw.polygon(surface, style.bg, points)
+            pygame.draw.polygon(surface, style.accent, points, width=2)
+
+        elif style.shape == "eye":
+            # Warlock eldritch eye emblem
+            points = [
+                (rect.left + 1, cy),
+                (cx - rx // 3, rect.top + ry // 4),
+                (cx, rect.top + 2),
+                (cx + rx // 3, rect.top + ry // 4),
+                (rect.right - 1, cy),
+                (cx + rx // 3, rect.bottom - ry // 4),
+                (cx, rect.bottom - 2),
+                (cx - rx // 3, rect.bottom - ry // 4),
+            ]
+            pygame.draw.polygon(surface, style.bg, points)
+            pygame.draw.polygon(surface, style.accent, points, width=2)
+            iris_r = max(4, min(rx, ry) // 2)
+            pygame.draw.circle(surface, style.accent, (cx, cy), iris_r, width=2)
 
         elif style.shape == "oval":
             oval_rect = pygame.Rect(rect.left + 1, rect.top + ry // 4, rect.width - 2, rect.height - ry // 2)

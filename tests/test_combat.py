@@ -77,7 +77,12 @@ class TestPartyAndEncounterGeneration:
 
         assert len(party) == 4
         assert {c.class_id for c in party} == {"fighter", "wizard", "rogue", "cleric"}
-        assert {c.race_id for c in party} == {"human", "elf", "dwarf", "halfling"}
+        assert {c.race_id for c in party} == {
+            "human",
+            "high_elf",
+            "hill_dwarf",
+            "lightfoot_halfling",
+        }
         assert all(c.team == "party" for c in party)
         assert all(c.hp == c.max_hp and c.max_hp > 0 for c in party)
 

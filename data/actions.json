@@ -105,6 +105,183 @@
     "description": "Call down radiant fire upon a target."
   },
   {
+    "id": "handaxe_throw",
+    "name": "Handaxe Throw",
+    "action_type": "attack",
+    "target_side": "enemy",
+    "ability": "STR",
+    "damage_dice": "1d6",
+    "description": "Hurl a balanced handaxe with primal strength."
+  },
+  {
+    "id": "rage_stance",
+    "name": "Rage Stance",
+    "action_type": "defend",
+    "target_side": "self",
+    "ac_bonus": 2,
+    "description": "Brace through battle fury to shrug off incoming blows until your next turn."
+  },
+  {
+    "id": "rapier_thrust",
+    "name": "Rapier Thrust",
+    "action_type": "attack",
+    "target_side": "enemy",
+    "ability": "DEX",
+    "damage_dice": "1d8",
+    "description": "A theatrical lunge with a finely tapered dueling rapier."
+  },
+  {
+    "id": "vicious_mockery",
+    "name": "Vicious Mockery",
+    "action_type": "attack",
+    "target_side": "enemy",
+    "ability": "CHA",
+    "damage_dice": "1d4",
+    "description": "Unleash a string of magically laced insults that sear a foe's mind."
+  },
+  {
+    "id": "healing_word",
+    "name": "Healing Word",
+    "action_type": "heal",
+    "target_side": "ally",
+    "ability": "CHA",
+    "heal_dice": "1d4",
+    "description": "Speak an inspiring verse that knits an ally's wounds."
+  },
+  {
+    "id": "shillelagh_strike",
+    "name": "Shillelagh Strike",
+    "action_type": "attack",
+    "target_side": "enemy",
+    "ability": "WIS",
+    "damage_dice": "1d8",
+    "description": "Swing an oak staff imbued with nature's primal might."
+  },
+  {
+    "id": "produce_flame",
+    "name": "Produce Flame",
+    "action_type": "attack",
+    "target_side": "enemy",
+    "ability": "WIS",
+    "damage_dice": "1d8",
+    "description": "Conjure a flickering sphere of fire and hurl it at an enemy."
+  },
+  {
+    "id": "quarterstaff_strike",
+    "name": "Quarterstaff Strike",
+    "action_type": "attack",
+    "target_side": "enemy",
+    "ability": "DEX",
+    "damage_dice": "1d6",
+    "description": "A disciplined sweeping blow with a seasoned wooden staff."
+  },
+  {
+    "id": "flurry_of_blows",
+    "name": "Flurry of Blows",
+    "action_type": "attack",
+    "target_side": "enemy",
+    "ability": "DEX",
+    "damage_dice": "2d4",
+    "description": "Unleash a rapid combination of focused unarmed martial strikes."
+  },
+  {
+    "id": "patient_defense",
+    "name": "Patient Defense",
+    "action_type": "defend",
+    "target_side": "self",
+    "ac_bonus": 3,
+    "description": "Center your breathing to deflect incoming attacks until your next turn."
+  },
+  {
+    "id": "warhammer_strike",
+    "name": "Warhammer Strike",
+    "action_type": "attack",
+    "target_side": "enemy",
+    "ability": "STR",
+    "damage_dice": "1d8",
+    "description": "Deliver a righteous overhead blow with a steel warhammer."
+  },
+  {
+    "id": "divine_smite",
+    "name": "Divine Smite",
+    "action_type": "attack",
+    "target_side": "enemy",
+    "ability": "STR",
+    "damage_dice": "2d8",
+    "description": "Channel radiant oath-power through your weapon for a searing strike."
+  },
+  {
+    "id": "lay_on_hands",
+    "name": "Lay on Hands",
+    "action_type": "heal",
+    "target_side": "ally",
+    "ability": "CHA",
+    "heal_dice": "1d6",
+    "description": "Bestow a blessed touch that restores vitality to an ally."
+  },
+  {
+    "id": "longbow_shot",
+    "name": "Longbow Shot",
+    "action_type": "attack",
+    "target_side": "enemy",
+    "ability": "DEX",
+    "damage_dice": "1d8",
+    "description": "Loose a heavy feathered arrow with hunter's precision."
+  },
+  {
+    "id": "shortsword_slash",
+    "name": "Shortsword Slash",
+    "action_type": "attack",
+    "target_side": "enemy",
+    "ability": "DEX",
+    "damage_dice": "1d6",
+    "description": "A nimble close-range cut with a ranger's shortsword."
+  },
+  {
+    "id": "chromatic_orb",
+    "name": "Chromatic Orb",
+    "action_type": "attack",
+    "target_side": "enemy",
+    "ability": "CHA",
+    "damage_dice": "2d6",
+    "description": "Hurl a swirling sphere of raw elemental energy at a foe."
+  },
+  {
+    "id": "ray_of_frost",
+    "name": "Ray of Frost",
+    "action_type": "attack",
+    "target_side": "enemy",
+    "ability": "CHA",
+    "damage_dice": "1d8",
+    "description": "Project a frigid beam of blue-white light toward a target."
+  },
+  {
+    "id": "eldritch_blast",
+    "name": "Eldritch Blast",
+    "action_type": "attack",
+    "target_side": "enemy",
+    "ability": "CHA",
+    "damage_dice": "1d10",
+    "description": "Fire a crackling beam of otherworldly force granted by your patron."
+  },
+  {
+    "id": "hex_bolt",
+    "name": "Hex Bolt",
+    "action_type": "attack",
+    "target_side": "enemy",
+    "ability": "CHA",
+    "damage_dice": "1d8+2",
+    "description": "Channel a dark curse into a searing bolt of necrotic energy."
+  },
+  {
+    "id": "armor_of_agathys",
+    "name": "Armor of Agathys",
+    "action_type": "defend",
+    "target_side": "self",
+    "ac_bonus": 3,
+    "description": "Sheathe yourself in spectral frost, boosting AC until your next turn."
+  },
+  {
     "id": "scimitar_slash",
     "name": "Scimitar Slash",
     "action_type": "attack",

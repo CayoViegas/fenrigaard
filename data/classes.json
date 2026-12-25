@@ -1,5 +1,77 @@
 [
   {
+    "id": "barbarian",
+    "name": "Barbarian",
+    "sprite_id": "class_barbarian",
+    "hit_die": 12,
+    "base_ac": 14,
+    "base_abilities": {
+      "STR": 15,
+      "DEX": 14,
+      "CON": 14,
+      "INT": 8,
+      "WIS": 10,
+      "CHA": 10
+    },
+    "proficient_abilities": ["STR", "CON"],
+    "action_ids": ["greataxe_cleave", "handaxe_throw", "rage_stance"],
+    "description": "Fierce primal warrior who channels unstoppable rage in frontline combat."
+  },
+  {
+    "id": "bard",
+    "name": "Bard",
+    "sprite_id": "class_bard",
+    "hit_die": 8,
+    "base_ac": 13,
+    "base_abilities": {
+      "STR": 8,
+      "DEX": 14,
+      "CON": 12,
+      "INT": 10,
+      "WIS": 12,
+      "CHA": 15
+    },
+    "proficient_abilities": ["DEX", "CHA"],
+    "action_ids": ["rapier_thrust", "vicious_mockery", "healing_word"],
+    "description": "Charismatic performer weaving inspiring melodies, wit, and versatile magic."
+  },
+  {
+    "id": "cleric",
+    "name": "Cleric",
+    "sprite_id": "class_cleric",
+    "hit_die": 8,
+    "base_ac": 15,
+    "base_abilities": {
+      "STR": 14,
+      "DEX": 10,
+      "CON": 14,
+      "INT": 8,
+      "WIS": 15,
+      "CHA": 12
+    },
+    "proficient_abilities": ["WIS", "CHA"],
+    "action_ids": ["mace_smite", "cure_wounds", "sacred_flame"],
+    "description": "Devoted champion wielding restorative miracles and radiant wrath."
+  },
+  {
+    "id": "druid",
+    "name": "Druid",
+    "sprite_id": "class_druid",
+    "hit_die": 8,
+    "base_ac": 14,
+    "base_abilities": {
+      "STR": 10,
+      "DEX": 12,
+      "CON": 14,
+      "INT": 12,
+      "WIS": 15,
+      "CHA": 8
+    },
+    "proficient_abilities": ["INT", "WIS"],
+    "action_ids": ["shillelagh_strike", "produce_flame", "cure_wounds"],
+    "description": "Guardian of the wilds who calls upon primal flame and restorative nature magic."
+  },
+  {
     "id": "fighter",
     "name": "Fighter",
     "sprite_id": "class_fighter",
@@ -18,22 +90,58 @@
     "description": "Armored frontline warrior trained in martial combat and endurance."
   },
   {
-    "id": "wizard",
-    "name": "Wizard",
-    "sprite_id": "class_wizard",
-    "hit_die": 6,
-    "base_ac": 12,
+    "id": "monk",
+    "name": "Monk",
+    "sprite_id": "class_monk",
+    "hit_die": 8,
+    "base_ac": 15,
     "base_abilities": {
-      "STR": 8,
-      "DEX": 14,
+      "STR": 10,
+      "DEX": 15,
       "CON": 12,
-      "INT": 15,
-      "WIS": 12,
+      "INT": 8,
+      "WIS": 15,
       "CHA": 10
     },
-    "proficient_abilities": ["INT", "WIS"],
-    "action_ids": ["fire_bolt", "magic_missile", "arcane_ward"],
-    "description": "Scholar of arcane magic who bends elemental fire and force."
+    "proficient_abilities": ["STR", "DEX"],
+    "action_ids": ["quarterstaff_strike", "flurry_of_blows", "patient_defense"],
+    "description": "Disciplined martial artist striking with blinding speed and serene focus."
+  },
+  {
+    "id": "paladin",
+    "name": "Paladin",
+    "sprite_id": "class_paladin",
+    "hit_die": 10,
+    "base_ac": 16,
+    "base_abilities": {
+      "STR": 15,
+      "DEX": 10,
+      "CON": 14,
+      "INT": 8,
+      "WIS": 10,
+      "CHA": 14
+    },
+    "proficient_abilities": ["WIS", "CHA"],
+    "action_ids": ["warhammer_strike", "divine_smite", "lay_on_hands"],
+    "description": "Oathbound knight smiting evil with radiant steel and protective grace."
+  },
+  {
+    "id": "ranger",
+    "name": "Ranger",
+    "sprite_id": "class_ranger",
+    "hit_die": 10,
+    "base_ac": 14,
+    "base_abilities": {
+      "STR": 10,
+      "DEX": 15,
+      "CON": 14,
+      "INT": 10,
+      "WIS": 14,
+      "CHA": 8
+    },
+    "proficient_abilities": ["STR", "DEX"],
+    "action_ids": ["longbow_shot", "shortsword_slash", "evade"],
+    "description": "Deadly frontier tracker excelling at precision archery and agile skirmishing."
   },
   {
     "id": "rogue",
@@ -54,21 +162,57 @@
     "description": "Agile skirmisher specializing in precision strikes and evasion."
   },
   {
-    "id": "cleric",
-    "name": "Cleric",
-    "sprite_id": "class_cleric",
-    "hit_die": 8,
-    "base_ac": 15,
+    "id": "sorcerer",
+    "name": "Sorcerer",
+    "sprite_id": "class_sorcerer",
+    "hit_die": 6,
+    "base_ac": 12,
     "base_abilities": {
-      "STR": 14,
-      "DEX": 10,
+      "STR": 8,
+      "DEX": 14,
       "CON": 14,
-      "INT": 8,
-      "WIS": 15,
-      "CHA": 12
+      "INT": 10,
+      "WIS": 10,
+      "CHA": 15
+    },
+    "proficient_abilities": ["CON", "CHA"],
+    "action_ids": ["chromatic_orb", "ray_of_frost", "arcane_ward"],
+    "description": "Innate spellcaster channeling volatile elemental power from within."
+  },
+  {
+    "id": "warlock",
+    "name": "Warlock",
+    "sprite_id": "class_warlock",
+    "hit_die": 8,
+    "base_ac": 13,
+    "base_abilities": {
+      "STR": 8,
+      "DEX": 14,
+      "CON": 14,
+      "INT": 10,
+      "WIS": 10,
+      "CHA": 15
     },
     "proficient_abilities": ["WIS", "CHA"],
-    "action_ids": ["mace_smite", "cure_wounds", "sacred_flame"],
-    "description": "Devoted champion wielding restorative miracles and radiant wrath."
+    "action_ids": ["eldritch_blast", "hex_bolt", "armor_of_agathys"],
+    "description": "Pact-bound arcanist unleashing eldritch beams and hexes from beyond."
+  },
+  {
+    "id": "wizard",
+    "name": "Wizard",
+    "sprite_id": "class_wizard",
+    "hit_die": 6,
+    "base_ac": 12,
+    "base_abilities": {
+      "STR": 8,
+      "DEX": 14,
+      "CON": 12,
+      "INT": 15,
+      "WIS": 12,
+      "CHA": 10
+    },
+    "proficient_abilities": ["INT", "WIS"],
+    "action_ids": ["fire_bolt", "magic_missile", "arcane_ward"],
+    "description": "Scholar of arcane magic who bends elemental fire and force."
   }
 ]

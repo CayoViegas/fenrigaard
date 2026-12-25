@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import random
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 
 import pygame
 
@@ -82,12 +83,20 @@ class CombatScene:
         enemy_turn_delay: float = 1.0,
         roll_duration: float = 0.85,
         impact_delay: float = 0.22,
+        party: list[Combatant] | None = None,
+        on_return_to_tavern: Callable[[CombatState], None] | None = None,
     ) -> None:
         self.data = data
         self.assets = assets
         self.rng = rng if rng is not None else random.Random()
         self.screen_size = screen_size
         self.enemy_turn_delay = max(0.05, enemy_turn_delay)
+        self.on_return_to_tavern = on_return_to_tavern
+        self._party_template: list[Combatant] | None = (
+            [replace(member, temp_ac_bonus=0) for member in party]
+            if party is not None
+            else None
+        )
 
         self.state: CombatState
         self.selected_action_id: str | None = None
@@ -95,6 +104,7 @@ class CombatScene:
         self.card_rects: dict[str, pygame.Rect] = {}
         self.action_button_rects: dict[str, pygame.Rect] = {}
         self.restart_button_rect: pygame.Rect = pygame.Rect(0, 0, 0, 0)
+        self.return_tavern_button_rect: pygame.Rect = pygame.Rect(0, 0, 0, 0)
         self.log_panel_rect: pygame.Rect = pygame.Rect(0, 0, 0, 0)
 
         self.dice_showcase = DiceShowcase(
@@ -122,13 +132,26 @@ class CombatScene:
         self._font_popup = pygame.font.Font(None, 34)
         self._font_banner = pygame.font.Font(None, 52)
 
-        self.start_new_fight()
+        self.start_new_fight(party=party)
 
-    def start_new_fight(self, pool_id: str | None = None) -> None:
+    def start_new_fight(
+        self,
+        pool_id: str | None = None,
+        *,
+        party: list[Combatant] | None = None,
+    ) -> None:
         """Roll a fresh randomized encounter and reset all UI selection state."""
-        party = build_starter_party(self.data)
+        if party is not None:
+            active_party = [replace(member, temp_ac_bonus=0) for member in party]
+        elif self._party_template is not None:
+            active_party = [
+                replace(member, hp=member.max_hp, temp_ac_bonus=0)
+                for member in self._party_template
+            ]
+        else:
+            active_party = build_starter_party(self.data)
         enemies = roll_encounter(self.data, self.rng, pool_id=pool_id)
-        self.state = start_combat(party, enemies, self.data, self.rng)
+        self.state = start_combat(active_party, enemies, self.data, self.rng)
         self.enemy_turn_timer = 0.0
         self.log_scroll_offset = 0
         self._flash_timers.clear()
@@ -241,12 +264,16 @@ class CombatScene:
                     self._sync_pending_impact()
                 return
 
-            if (
-                self.state.outcome is not CombatOutcome.ONGOING
-                and self.restart_button_rect.collidepoint(pos)
-            ):
-                self.start_new_fight()
-                return
+            if self.state.outcome is not CombatOutcome.ONGOING:
+                if (
+                    self.on_return_to_tavern is not None
+                    and self.return_tavern_button_rect.collidepoint(pos)
+                ):
+                    self.on_return_to_tavern(self.state)
+                    return
+                if self.restart_button_rect.collidepoint(pos):
+                    self.start_new_fight()
+                    return
 
             if not self.is_player_turn:
                 return
@@ -455,20 +482,31 @@ class CombatScene:
         log_w = width - log_x - margin
         self.log_panel_rect = pygame.Rect(log_x, bottom_y, log_w, bottom_panel_h)
 
-        # Outcome banner restart button rect
-        banner_w, banner_h = 460, 186
+        # Outcome banner button rects
+        banner_w = 540 if self.on_return_to_tavern is not None else 460
+        banner_h = 186
         banner_rect = pygame.Rect(
             (width - banner_w) // 2,
             arena_top + (arena_h - banner_h) // 2,
             banner_w,
             banner_h,
         )
-        self.restart_button_rect = pygame.Rect(
-            banner_rect.centerx - 135,
-            banner_rect.bottom - 58,
-            270,
-            42,
-        )
+        if self.on_return_to_tavern is not None:
+            btn_w = 236
+            gap = 16
+            left_btn_x = banner_rect.centerx - btn_w - gap // 2
+            right_btn_x = banner_rect.centerx + gap // 2
+            btn_y = banner_rect.bottom - 58
+            self.return_tavern_button_rect = pygame.Rect(left_btn_x, btn_y, btn_w, 42)
+            self.restart_button_rect = pygame.Rect(right_btn_x, btn_y, btn_w, 42)
+        else:
+            self.return_tavern_button_rect = pygame.Rect(0, 0, 0, 0)
+            self.restart_button_rect = pygame.Rect(
+                banner_rect.centerx - 135,
+                banner_rect.bottom - 58,
+                270,
+                42,
+            )
 
     def _layout_column(
         self,
@@ -888,7 +926,8 @@ class CombatScene:
         width, height = self.screen_size
         arena_top = 86
         arena_h = max(200, (height - 232 - 18 - 12) - arena_top)
-        banner_w, banner_h = 460, 186
+        banner_w = 540 if self.on_return_to_tavern is not None else 460
+        banner_h = 186
         banner_rect = pygame.Rect(
             (width - banner_w) // 2,
             arena_top + (arena_h - banner_h) // 2,
@@ -916,6 +955,21 @@ class CombatScene:
         subtitle = self._font_body.render(subtitle_text, True, _TEXT_PRIMARY)
         surface.blit(title, (banner_rect.centerx - title.get_width() // 2, banner_rect.y + 22))
         surface.blit(subtitle, (banner_rect.centerx - subtitle.get_width() // 2, banner_rect.y + 78))
+
+        if self.on_return_to_tavern is not None:
+            tavern_rect = self.return_tavern_button_rect
+            tavern_hover = tavern_rect.collidepoint(self._hover_pos)
+            tavern_bg = (58, 134, 84) if tavern_hover else (44, 106, 68)
+            pygame.draw.rect(surface, tavern_bg, tavern_rect, border_radius=8)
+            pygame.draw.rect(surface, _GOLD, tavern_rect, width=2, border_radius=8)
+            tavern_label = self._font_heading.render("Return to Tavern", True, _TEXT_PRIMARY)
+            surface.blit(
+                tavern_label,
+                (
+                    tavern_rect.centerx - tavern_label.get_width() // 2,
+                    tavern_rect.centery - tavern_label.get_height() // 2,
+                ),
+            )
 
         btn_rect = self.restart_button_rect
         hovered = btn_rect.collidepoint(self._hover_pos)
