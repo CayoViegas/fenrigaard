@@ -3,7 +3,7 @@
 - **Identifier:** `spec-002`
 - **Title:** BG3-Style Dice Roll Showcase, Combat Pacing & Readable Consequences
 - **Mode:** `lite` — Focused UI/UX polish inside `src/dnd2d/ui/` (2–3 files) using existing `CombatEvent` and `RollResult` data, with zero changes to `core/` rules or JSON schemas.
-- **Status:** `Draft`
+- **Status:** `Approved` (explicitly approved by user on 2026-12-24)
 
 ---
 
