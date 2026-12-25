@@ -88,9 +88,13 @@ def test_combat_scene_player_click_enemy_turns_render_and_restart(
 
     scene.render(headless_display)
 
-    # Advance through any initial enemy turns until a player turn is active.
+    # Advance through any initial enemy turns and their dice showcases until player input is ready.
     steps = 0
-    while scene.state.outcome is CombatOutcome.ONGOING and not scene.is_player_turn and steps < 40:
+    while (
+        scene.state.outcome is CombatOutcome.ONGOING
+        and (not scene.is_player_turn or scene.dice_showcase.is_active)
+        and steps < 100
+    ):
         scene.update(0.1)
         steps += 1
 
@@ -113,16 +117,19 @@ def test_combat_scene_player_click_enemy_turns_render_and_restart(
     assert len(scene.state.log) > initial_log_len
 
     # Tick through subsequent enemy turns and player Space/Enter actions until encounter ends.
-    for _ in range(300):
-        if scene.state.outcome is not CombatOutcome.ONGOING:
+    for _ in range(500):
+        if scene.state.outcome is not CombatOutcome.ONGOING and not scene.dice_showcase.is_active:
             break
-        if scene.is_player_turn:
+        if scene.dice_showcase.is_active:
+            scene.handle_event(pygame.event.Event(pygame.KEYDOWN, {"key": pygame.K_SPACE}))
+        elif scene.is_player_turn:
             scene.handle_event(pygame.event.Event(pygame.KEYDOWN, {"key": pygame.K_RETURN}))
         else:
             scene.update(0.1)
         scene.render(headless_display)
 
     assert scene.state.outcome in (CombatOutcome.VICTORY, CombatOutcome.DEFEAT)
+    assert not scene.dice_showcase.is_active
     scene.render(headless_display)
 
     # Restart by clicking the Victory/Defeat banner's New Random Fight button.
@@ -140,6 +147,76 @@ def test_combat_scene_player_click_enemy_turns_render_and_restart(
     restarted_state = scene.state
     scene.handle_event(pygame.event.Event(pygame.KEYDOWN, {"key": pygame.K_r}))
     assert scene.state is not restarted_state
+    scene.render(headless_display)
+
+
+def test_dice_showcase_phases_skip_popups_and_log_scroll(
+    headless_display: pygame.Surface,
+) -> None:
+    data = load_game_data(DATA_DIR)
+    assets = AssetProvider(PROJECT_ROOT / "assets")
+    scene = CombatScene(
+        data,
+        assets,
+        rng=random.Random(99),
+        screen_size=headless_display.get_size(),
+        enemy_turn_delay=0.3,
+        roll_duration=0.4,
+        result_duration=0.6,
+    )
+    scene.render(headless_display)
+
+    # Wait until a player turn starts (skipping any initial enemy showcase).
+    for _ in range(100):
+        if scene.is_player_turn and not scene.dice_showcase.is_active:
+            break
+        if scene.dice_showcase.is_active:
+            scene.dice_showcase.skip()
+        else:
+            scene.update(0.1)
+
+    assert scene.is_player_turn
+    assert not scene.dice_showcase.is_active
+
+    # Trigger player action -> showcase enters rolling phase and spawns a floating popup.
+    scene.handle_event(pygame.event.Event(pygame.KEYDOWN, {"key": pygame.K_RETURN}))
+    assert scene.dice_showcase.is_active
+    assert scene.dice_showcase.is_rolling_phase
+    assert len(scene.popups) >= 1
+    scene.render(headless_display)
+
+    # Enemy turn timer must NOT advance while showcase is active.
+    log_before_wait = len(scene.state.log)
+    scene.update(0.1)
+    scene.update(0.1)
+    assert len(scene.state.log) == log_before_wait
+
+    # Step past roll_duration (0.4s) into result phase and render.
+    scene.update(0.1)
+    scene.update(0.1)
+    scene.update(0.1)
+    assert scene.dice_showcase.is_active
+    assert not scene.dice_showcase.is_rolling_phase
+    scene.render(headless_display)
+
+    # Clicking anywhere skips the active showcase immediately.
+    scene.handle_event(
+        pygame.event.Event(pygame.MOUSEBUTTONDOWN, {"button": 1, "pos": (640, 360)})
+    )
+    assert not scene.dice_showcase.is_active
+
+    # Floating popups decay cleanly over clamped dt updates.
+    for _ in range(20):
+        scene.update(0.1)
+        if scene.dice_showcase.is_active:
+            scene.dice_showcase.skip()
+    assert len(scene.popups) == 0
+
+    # Mouse-wheel scrolling over the combat log updates scroll offset without error.
+    scene.handle_event(
+        pygame.event.Event(pygame.MOUSEMOTION, {"pos": scene.log_panel_rect.center})
+    )
+    scene.handle_event(pygame.event.Event(pygame.MOUSEWHEEL, {"x": 0, "y": 2}))
     scene.render(headless_display)
 
 

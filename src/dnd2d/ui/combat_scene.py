@@ -26,6 +26,7 @@ from dnd2d.core.models import (
     TargetSide,
 )
 from dnd2d.ui.assets import AssetProvider
+from dnd2d.ui.dice_showcase import DiceShowcase, FloatingPopup
 
 Color = tuple[int, int, int]
 
@@ -47,10 +48,9 @@ _ENEMY_ACCENT: Color = (212, 82, 82)
 _BUTTON_BG: Color = (44, 52, 72)
 _BUTTON_HOVER: Color = (58, 69, 94)
 _BUTTON_SELECTED: Color = (62, 86, 128)
-_BUTTON_DISABLED: Color = (33, 37, 48)
 
 _MAX_DT = 0.1
-_FLASH_DURATION = 0.32
+_FLASH_DURATION = 0.48
 
 
 class CombatScene:
@@ -62,7 +62,9 @@ class CombatScene:
         assets: AssetProvider,
         rng: random.Random | None = None,
         screen_size: tuple[int, int] = (1280, 720),
-        enemy_turn_delay: float = 0.45,
+        enemy_turn_delay: float = 0.65,
+        roll_duration: float = 0.55,
+        result_duration: float = 1.25,
     ) -> None:
         self.data = data
         self.assets = assets
@@ -76,6 +78,14 @@ class CombatScene:
         self.card_rects: dict[str, pygame.Rect] = {}
         self.action_button_rects: dict[str, pygame.Rect] = {}
         self.restart_button_rect: pygame.Rect = pygame.Rect(0, 0, 0, 0)
+        self.log_panel_rect: pygame.Rect = pygame.Rect(0, 0, 0, 0)
+
+        self.dice_showcase = DiceShowcase(
+            roll_duration=roll_duration,
+            result_duration=result_duration,
+        )
+        self.popups: list[FloatingPopup] = []
+        self.log_scroll_offset: int = 0
 
         self._hover_pos: tuple[int, int] = (-1, -1)
         self._flash_timers: dict[str, tuple[float, Color]] = {}
@@ -85,7 +95,9 @@ class CombatScene:
         self._font_title = pygame.font.Font(None, 32)
         self._font_heading = pygame.font.Font(None, 26)
         self._font_body = pygame.font.Font(None, 22)
+        self._font_log = pygame.font.Font(None, 23)
         self._font_small = pygame.font.Font(None, 19)
+        self._font_popup = pygame.font.Font(None, 34)
         self._font_banner = pygame.font.Font(None, 52)
 
         self.start_new_fight()
@@ -96,7 +108,10 @@ class CombatScene:
         enemies = roll_encounter(self.data, self.rng, pool_id=pool_id)
         self.state = start_combat(party, enemies, self.data, self.rng)
         self.enemy_turn_timer = 0.0
+        self.log_scroll_offset = 0
         self._flash_timers.clear()
+        self.popups.clear()
+        self.dice_showcase.clear()
         self._sync_default_selection()
         self._rebuild_layout()
 
@@ -121,7 +136,7 @@ class CombatScene:
 
     def get_current_valid_targets(self) -> list[Combatant]:
         """Return valid targets for the active player and selected action."""
-        if not self.is_player_turn:
+        if not self.is_player_turn or self.dice_showcase.is_active:
             return []
         action = self.get_selected_action()
         if action is None:
@@ -144,9 +159,19 @@ class CombatScene:
             self._hover_pos = event.pos
             return
 
+        if event.type == pygame.MOUSEWHEEL:
+            if self.log_panel_rect.collidepoint(self._hover_pos) or self._hover_pos == (-1, -1):
+                self.log_scroll_offset = max(0, self.log_scroll_offset + int(event.y))
+            return
+
         if event.type == pygame.KEYDOWN:
             if event.key == pygame.K_r:
                 self.start_new_fight()
+                return
+
+            if self.dice_showcase.is_active:
+                if event.key in (pygame.K_SPACE, pygame.K_RETURN, pygame.K_KP_ENTER):
+                    self.dice_showcase.skip()
                 return
 
             if not self.is_player_turn:
@@ -168,6 +193,10 @@ class CombatScene:
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             pos = event.pos
             self._hover_pos = pos
+
+            if self.dice_showcase.is_active:
+                self.dice_showcase.skip()
+                return
 
             if (
                 self.state.outcome is not CombatOutcome.ONGOING
@@ -199,7 +228,7 @@ class CombatScene:
                         return
 
     def update(self, dt: float) -> None:
-        """Advance visual feedback timers and enemy turn pacing with clamped `dt`."""
+        """Advance dice showcase, floating popups, flashes, and enemy turn pacing."""
         clamped_dt = max(0.0, min(float(dt), _MAX_DT))
 
         # Decay visual hit/heal flashes.
@@ -212,6 +241,16 @@ class CombatScene:
                 self._flash_timers[cid] = (updated, color)
         for cid in expired:
             del self._flash_timers[cid]
+
+        # Advance floating consequence popups.
+        for popup in self.popups:
+            popup.update(clamped_dt)
+        self.popups = [p for p in self.popups if not p.is_expired]
+
+        # Advance center BG3-style dice showcase; pause next turns while active.
+        if self.dice_showcase.is_active:
+            self.dice_showcase.update(clamped_dt)
+            return
 
         if self.state.outcome is not CombatOutcome.ONGOING:
             return
@@ -232,26 +271,65 @@ class CombatScene:
         surface.fill(_BG_COLOR)
         self._draw_initiative_bar(surface)
         self._draw_combatant_columns(surface)
-        self._draw_center_status(surface)
+        self._draw_center_area(surface)
         self._draw_action_panel(surface)
         self._draw_combat_log(surface)
 
-        if self.state.outcome is not CombatOutcome.ONGOING:
+        # Render floating damage/heal/miss popups over cards
+        for popup in self.popups:
+            popup.render(surface, self._font_popup)
+
+        if self.state.outcome is not CombatOutcome.ONGOING and not self.dice_showcase.is_active:
             self._draw_outcome_banner(surface)
 
     def _execute_action(self, action_id: str, target_id: str) -> None:
+        actor = self.active_combatant
+        target = self.state.combatants[target_id]
+        action = self.data.actions[action_id]
+        target_ac = target.effective_ac
+
         events = perform_action(self.state, action_id, target_id, self.data, self.rng)
+
+        self.dice_showcase.start(
+            events,
+            actor_name=actor.name,
+            target_name=target.name,
+            action_name=action.name,
+            target_ac=target_ac,
+        )
+        self._spawn_feedback_for_events(events)
+
+        self.enemy_turn_timer = 0.0
+        self.log_scroll_offset = 0
+        self._sync_default_selection()
+
+    def _spawn_feedback_for_events(self, events: list[CombatEvent]) -> None:
         for ev in events:
             if ev.target_id is None:
                 continue
-            if ev.event_type in ("attack_hit", "attack_crit", "defeated"):
+            card = self.card_rects.get(ev.target_id)
+            cx = float(card.centerx) if card is not None else self.screen_size[0] / 2.0
+            cy = float(card.centery) if card is not None else self.screen_size[1] / 2.0
+
+            if ev.event_type == "attack_crit":
+                self._flash_timers[ev.target_id] = (_FLASH_DURATION, _GOLD)
+                self.popups.append(FloatingPopup(f"CRIT -{ev.amount}!", _GOLD, cx, cy - 8))
+            elif ev.event_type == "attack_hit":
                 self._flash_timers[ev.target_id] = (_FLASH_DURATION, _RED)
+                self.popups.append(FloatingPopup(f"-{ev.amount} DMG", _RED, cx, cy - 8))
+            elif ev.event_type == "attack_miss":
+                self.popups.append(FloatingPopup("MISS", _TEXT_MUTED, cx, cy - 8))
             elif ev.event_type == "heal":
                 self._flash_timers[ev.target_id] = (_FLASH_DURATION, _GREEN)
+                self.popups.append(FloatingPopup(f"+{ev.amount} HP", _GREEN, cx, cy - 8))
             elif ev.event_type == "defend":
                 self._flash_timers[ev.target_id] = (_FLASH_DURATION, _CYAN)
-        self.enemy_turn_timer = 0.0
-        self._sync_default_selection()
+                self.popups.append(FloatingPopup(f"+{ev.amount} AC", _CYAN, cx, cy - 8))
+            elif ev.event_type == "defeated":
+                self._flash_timers[ev.target_id] = (_FLASH_DURATION, _RED)
+                self.popups.append(
+                    FloatingPopup("DEFEATED!", _RED, cx, cy + 20, duration=1.45)
+                )
 
     def _sync_default_selection(self) -> None:
         if self.is_player_turn and self.active_combatant.action_ids:
@@ -269,12 +347,12 @@ class CombatScene:
         width, height = self.screen_size
         margin = 18
         top_bar_h = 64
-        bottom_panel_h = 224
+        bottom_panel_h = 232
         arena_top = margin + top_bar_h + 12
         arena_bottom = height - bottom_panel_h - margin - 12
         arena_h = max(200, arena_bottom - arena_top)
 
-        column_w = min(430, int((width - margin * 2) * 0.36))
+        column_w = min(410, int((width - margin * 2) * 0.34))
         left_x = margin
         right_x = width - margin - column_w
 
@@ -284,7 +362,7 @@ class CombatScene:
 
         # Action panel button rects
         bottom_y = height - bottom_panel_h - margin
-        action_panel_w = int((width - margin * 3) * 0.48)
+        action_panel_w = int((width - margin * 3) * 0.44)
         self.action_button_rects.clear()
 
         if self.is_player_turn:
@@ -295,10 +373,15 @@ class CombatScene:
             available_h = bottom_panel_h - 62
             gap = 8
             count = max(1, len(actions))
-            btn_h = min(52, max(36, (available_h - gap * (count - 1)) // count))
+            btn_h = min(54, max(36, (available_h - gap * (count - 1)) // count))
             for idx, action_id in enumerate(actions):
                 y = list_top + idx * (btn_h + gap)
                 self.action_button_rects[action_id] = pygame.Rect(btn_x, y, btn_w, btn_h)
+
+        # Combat log panel rect (wider & taller for readability)
+        log_x = margin * 2 + action_panel_w
+        log_w = width - log_x - margin
+        self.log_panel_rect = pygame.Rect(log_x, bottom_y, log_w, bottom_panel_h)
 
         # Outcome banner restart button rect
         banner_w, banner_h = 460, 186
@@ -342,7 +425,7 @@ class CombatScene:
         surface.blit(round_text, (bar_rect.x + 14, bar_rect.y + 8))
 
         hint = self._font_small.render(
-            "1-9: Action  |  Click or Enter/Space: Target  |  R: New Fight  |  Esc: Quit",
+            "1-9: Action  |  Click/Enter: Target  |  Space: Skip Roll  |  R: New Fight  |  Esc: Quit",
             True,
             _TEXT_MUTED,
         )
@@ -381,7 +464,7 @@ class CombatScene:
         width, _ = self.screen_size
         margin = 18
         arena_top = 86
-        column_w = min(430, int((width - margin * 2) * 0.36))
+        column_w = min(410, int((width - margin * 2) * 0.34))
 
         party_hdr = self._font_heading.render("PARTY", True, _PARTY_ACCENT)
         surface.blit(party_hdr, (margin + 4, arena_top))
@@ -394,6 +477,10 @@ class CombatScene:
         default_target_id = default_target.id if default_target is not None else None
         active_id = self.active_combatant.id
 
+        showcase_entry = self.dice_showcase.entry
+        showcase_actor_id = showcase_entry.actor_id if showcase_entry is not None else None
+        showcase_target_id = showcase_entry.target_id if showcase_entry is not None else None
+
         for combatant in (*self._party_combatants(), *self._enemy_combatants()):
             rect = self.card_rects.get(combatant.id)
             if rect is None:
@@ -405,6 +492,8 @@ class CombatScene:
                 is_active=(combatant.id == active_id and self.state.outcome is CombatOutcome.ONGOING),
                 is_valid_target=(combatant.id in valid_target_ids),
                 is_default_target=(combatant.id == default_target_id),
+                is_showcase_actor=(combatant.id == showcase_actor_id),
+                is_showcase_target=(combatant.id == showcase_target_id),
             )
 
     def _draw_combatant_card(
@@ -416,20 +505,27 @@ class CombatScene:
         is_active: bool,
         is_valid_target: bool,
         is_default_target: bool,
+        is_showcase_actor: bool = False,
+        is_showcase_target: bool = False,
     ) -> None:
         is_hovered = rect.collidepoint(self._hover_pos)
         bg = _CARD_BG if combatant.is_alive else _CARD_DEFEATED_BG
         if is_valid_target and is_hovered:
             bg = (48, 60, 84)
+        elif is_showcase_target:
+            bg = (48, 44, 58)
 
         border_color = _PANEL_BORDER
         border_width = 1
-        if is_active:
+        if is_active or is_showcase_actor:
             border_color = _GOLD
             border_width = 2
         if is_valid_target:
             border_color = _CYAN if is_hovered or is_default_target else (70, 134, 198)
             border_width = 3 if is_hovered else 2
+        if is_showcase_target:
+            border_color = _AMBER
+            border_width = 3
 
         flash = self._flash_timers.get(combatant.id)
         if flash is not None:
@@ -476,13 +572,15 @@ class CombatScene:
         pygame.draw.rect(surface, ac_bg, ac_rect, border_radius=6)
         surface.blit(ac_surf, (ac_rect.x + 6, ac_rect.y + 4))
 
-        # Status tags row (ACTIVE / DEFENDING / TARGET / DEFEATED)
+        # Status tags row
         tag_x = info_x
         tag_y = rect.y + 32
         if not combatant.is_alive:
             self._draw_badge(surface, "DEFEATED", (92, 34, 38), _RED, tag_x, tag_y)
         else:
-            if is_active:
+            if is_showcase_actor:
+                tag_x = self._draw_badge(surface, "ACTING", (86, 70, 26), _GOLD, tag_x, tag_y) + 6
+            elif is_active:
                 tag_x = self._draw_badge(surface, "ACTIVE", (86, 70, 26), _GOLD, tag_x, tag_y) + 6
             if combatant.temp_ac_bonus > 0:
                 tag_x = self._draw_badge(surface, "DEFENDING", (42, 74, 96), _CYAN, tag_x, tag_y) + 6
@@ -528,12 +626,27 @@ class CombatScene:
         surface.blit(surf, (rect.x + 5, rect.y + 2))
         return rect.right
 
-    def _draw_center_status(self, surface: pygame.Surface) -> None:
+    def _draw_center_area(self, surface: pygame.Surface) -> None:
+        width, height = self.screen_size
+        margin = 18
+        bottom_panel_h = 232
+        arena_top = 86
+        arena_bottom = height - bottom_panel_h - margin - 12
+        arena_h = max(200, arena_bottom - arena_top)
+        cx = width // 2
+        cy = arena_top + arena_h // 2
+
+        if self.dice_showcase.is_active:
+            column_w = min(410, int((width - margin * 2) * 0.34))
+            avail_w = max(260, width - (margin + column_w) * 2 - 20)
+            panel_w = min(380, avail_w)
+            panel_h = min(344, arena_h - 8)
+            panel_rect = pygame.Rect(cx - panel_w // 2, cy - panel_h // 2, panel_w, panel_h)
+            self.dice_showcase.render(surface, panel_rect)
+            return
+
         if self.state.outcome is not CombatOutcome.ONGOING:
             return
-        width, height = self.screen_size
-        cx = width // 2
-        cy = 86 + (height - 224 - 18 - 12 - 86) // 2
 
         actor = self.active_combatant
         if self.is_player_turn:
@@ -547,12 +660,12 @@ class CombatScene:
             prompt = "Click a highlighted card or press Enter"
             accent = _GOLD
         else:
-            title = f"{actor.name} Acting..."
-            subtitle = "Enemy Turn"
-            prompt = "Rolling dice..."
+            title = f"{actor.name}'s Turn"
+            subtitle = "Enemy preparing action..."
+            prompt = "Stand by for dice roll"
             accent = _ENEMY_ACCENT
 
-        panel = pygame.Rect(cx - 135, cy - 58, 270, 116)
+        panel = pygame.Rect(cx - 150, cy - 60, 300, 120)
         pygame.draw.rect(surface, _PANEL_BG, panel, border_radius=12)
         pygame.draw.rect(surface, accent, panel, width=2, border_radius=12)
 
@@ -562,20 +675,23 @@ class CombatScene:
 
         surface.blit(t_surf, (panel.centerx - t_surf.get_width() // 2, panel.y + 18))
         surface.blit(s_surf, (panel.centerx - s_surf.get_width() // 2, panel.y + 52))
-        surface.blit(p_surf, (panel.centerx - p_surf.get_width() // 2, panel.y + 82))
+        surface.blit(p_surf, (panel.centerx - p_surf.get_width() // 2, panel.y + 84))
 
     def _draw_action_panel(self, surface: pygame.Surface) -> None:
         width, height = self.screen_size
         margin = 18
-        panel_h = 224
+        panel_h = 232
         panel_y = height - panel_h - margin
-        panel_w = int((width - margin * 3) * 0.48)
+        panel_w = int((width - margin * 3) * 0.44)
         panel_rect = pygame.Rect(margin, panel_y, panel_w, panel_h)
 
         pygame.draw.rect(surface, _PANEL_BG, panel_rect, border_radius=10)
         pygame.draw.rect(surface, _PANEL_BORDER, panel_rect, width=1, border_radius=10)
 
-        if self.state.outcome is not CombatOutcome.ONGOING:
+        if self.dice_showcase.is_active:
+            hdr_text = "Resolving Dice Roll..."
+            hdr_color = _GOLD
+        elif self.state.outcome is not CombatOutcome.ONGOING:
             hdr_text = "Actions — Encounter Ended"
             hdr_color = _TEXT_MUTED
         elif self.is_player_turn:
@@ -588,6 +704,15 @@ class CombatScene:
         hdr = self._font_heading.render(hdr_text, True, hdr_color)
         surface.blit(hdr, (panel_rect.x + 14, panel_rect.y + 12))
 
+        if self.dice_showcase.is_active:
+            msg_surf = self._font_body.render(
+                "Watch the roll above, or click / press Space to skip.",
+                True,
+                _TEXT_MUTED,
+            )
+            surface.blit(msg_surf, (panel_rect.x + 16, panel_rect.y + 66))
+            return
+
         if not self.is_player_turn:
             msg = (
                 "Press R or click New Random Fight to start another battle."
@@ -595,7 +720,7 @@ class CombatScene:
                 else "Waiting for enemy action..."
             )
             msg_surf = self._font_body.render(msg, True, _TEXT_MUTED)
-            surface.blit(msg_surf, (panel_rect.x + 16, panel_rect.y + 62))
+            surface.blit(msg_surf, (panel_rect.x + 16, panel_rect.y + 66))
             return
 
         for idx, action_id in enumerate(self.active_combatant.action_ids, start=1):
@@ -624,43 +749,54 @@ class CombatScene:
                 surface.blit(desc_surf, (rect.x + 12, rect.y + 28))
 
     def _draw_combat_log(self, surface: pygame.Surface) -> None:
-        width, height = self.screen_size
-        margin = 18
-        panel_h = 224
-        panel_y = height - panel_h - margin
-        left_w = int((width - margin * 3) * 0.48)
-        log_x = margin * 2 + left_w
-        log_w = width - log_x - margin
-        panel_rect = pygame.Rect(log_x, panel_y, log_w, panel_h)
-
+        panel_rect = self.log_panel_rect
         pygame.draw.rect(surface, _PANEL_BG, panel_rect, border_radius=10)
         pygame.draw.rect(surface, _PANEL_BORDER, panel_rect, width=1, border_radius=10)
 
         hdr = self._font_heading.render("Dice & Combat Log", True, _TEXT_PRIMARY)
         surface.blit(hdr, (panel_rect.x + 14, panel_rect.y + 12))
 
-        # Word-wrap recent log events and display the newest lines that fit.
+        # Word-wrap recent log events with larger, easier-to-read typography.
         max_text_w = panel_rect.width - 28
         wrapped_lines: list[tuple[str, Color]] = []
-        for event in self.state.log[-18:]:
+        for event in self.state.log[-40:]:
             color = self._event_color(event)
             prefix = f"[R{event.round_number}] "
-            for line in self._wrap_text(prefix + event.message, self._font_small, max_text_w):
+            for line in self._wrap_text(prefix + event.message, self._font_log, max_text_w):
                 wrapped_lines.append((line, color))
 
-        line_h = 20
-        max_visible = max(1, (panel_rect.height - 50) // line_h)
-        visible = wrapped_lines[-max_visible:]
+        line_h = 25
+        max_visible = max(1, (panel_rect.height - 52) // line_h)
+        max_offset = max(0, len(wrapped_lines) - max_visible)
+        self.log_scroll_offset = max(0, min(self.log_scroll_offset, max_offset))
+
+        if self.log_scroll_offset > 0:
+            scroll_hint = self._font_small.render(
+                f"Scrolled +{self.log_scroll_offset} (Wheel to scroll)",
+                True,
+                _GOLD,
+            )
+        else:
+            scroll_hint = self._font_small.render("Mouse wheel to scroll", True, _TEXT_MUTED)
+        surface.blit(
+            scroll_hint,
+            (panel_rect.right - scroll_hint.get_width() - 14, panel_rect.y + 15),
+        )
+
+        end_idx = len(wrapped_lines) - self.log_scroll_offset
+        start_idx = max(0, end_idx - max_visible)
+        visible = wrapped_lines[start_idx:end_idx]
+
         y = panel_rect.y + 44
         for text, color in visible:
-            line_surf = self._font_small.render(text, True, color)
+            line_surf = self._font_log.render(text, True, color)
             surface.blit(line_surf, (panel_rect.x + 14, y))
             y += line_h
 
     def _draw_outcome_banner(self, surface: pygame.Surface) -> None:
         width, height = self.screen_size
         arena_top = 86
-        arena_h = max(200, (height - 224 - 18 - 12) - arena_top)
+        arena_h = max(200, (height - 232 - 18 - 12) - arena_top)
         banner_w, banner_h = 460, 186
         banner_rect = pygame.Rect(
             (width - banner_w) // 2,
@@ -669,7 +805,6 @@ class CombatScene:
             banner_h,
         )
 
-        # Subtle backdrop behind banner
         dim = pygame.Surface((banner_w + 16, banner_h + 16), pygame.SRCALPHA)
         dim.fill((8, 10, 16, 170))
         surface.blit(dim, (banner_rect.x - 8, banner_rect.y - 8))
@@ -691,7 +826,6 @@ class CombatScene:
         surface.blit(title, (banner_rect.centerx - title.get_width() // 2, banner_rect.y + 22))
         surface.blit(subtitle, (banner_rect.centerx - subtitle.get_width() // 2, banner_rect.y + 78))
 
-        # Clickable New Random Fight button
         btn_rect = self.restart_button_rect
         hovered = btn_rect.collidepoint(self._hover_pos)
         btn_bg = (74, 98, 146) if hovered else (54, 72, 110)
