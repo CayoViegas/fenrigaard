@@ -3,7 +3,7 @@
 - **Identifier:** `spec-002`
 - **Title:** BG3-Style Dice Roll Showcase, Combat Pacing & Readable Consequences
 - **Mode:** `lite` — Focused UI/UX polish inside `src/dnd2d/ui/` (2–3 files) using existing `CombatEvent` and `RollResult` data, with zero changes to `core/` rules or JSON schemas.
-- **Status:** `Complete` (explicitly approved by user on 2026-12-24; completed 2026-12-24)
+- **Status:** `Complete` (Rev 2 explicitly approved and completed on 2026-12-24)
 
 ---
 
@@ -32,10 +32,12 @@ Improve combat readability and tabletop feel in `CombatScene` by slowing down tu
 2. **Visible Consequences on Target Cards**
    - Affected target cards spawn bold floating consequence text (`-9`, `CRIT -15!`, `MISS`, `+7 HP`, `+3 AC`, `DEFEATED!`) that rises and fades smoothly using clamped `dt`.
    - Active attacker and target cards remain visually highlighted during the roll showcase so it is immediately obvious who acted on whom.
-3. **Slower, Deliberate Combat Pacing (With Optional Skip)**
-   - During an active roll showcase (~1.5s–1.8s total across roll tumble + result hold), next turns (both enemy AI and new player action inputs) pause cleanly so actions never pile up unreadably.
-   - Enemy turns include a short pre-action beat (~0.55s) after the previous showcase finishes so each enemy action is easy to track.
-   - Clicking anywhere or pressing `Space`/`Enter` during an active showcase immediately finishes/skips the remaining showcase timer so players can play faster whenever they want.
+3. **Explicit "Continue" Confirmation & Slower Combat Pacing (BG3-Style)**
+   - The dice showcase uses a two-step flow:
+     1. **Rolling phase (`~0.85s`):** The die tumbles at a readable pace and settles onto the real rolled face. Clicking or pressing `Space`/`Enter` during the rolling phase skips straight to the settled **Result** phase (never dismissing the result unread).
+     2. **Result phase (held indefinitely until player confirms):** Once settled, the showcase displays the math, verdict, consequence, and a prominent clickable **`Continue  [Space]`** button. Combat does **not** advance to the next turn (player or enemy) until the player explicitly clicks **Continue** (or presses `Space`/`Enter`).
+   - Enemy turns include a slower pre-action beat (`~1.0s`) after the previous showcase is dismissed, clearly announcing which enemy is about to act before its die starts rolling.
+   - Floating consequence popups remain visible longer (`~2.0s`) so the player always sees who took damage/healing/defeat alongside the center roll result.
 4. **Larger, Scrollable Dice & Combat Log**
    - Increase combat log font size and line spacing so log entries are comfortably readable at `1280x720`.
    - Support mouse-wheel scrolling over the log panel (auto-scrolling back to newest on new events).
@@ -47,20 +49,23 @@ Improve combat readability and tabletop feel in `CombatScene` by slowing down tu
 
 ## Proposed Plan
 
-- **New module `src/dnd2d/ui/dice_showcase.py`:**
-  - `DiceShowcase` state + renderer: consumes a list of `CombatEvent`s from a single action, runs a short two-phase clamped-`dt` timeline (`rolling` tumble ~0.55s → `result` hold ~1.15s, skippable via `skip()`), and renders a large polyhedral d20/damage die, modifier math, verdict pill, and damage/heal breakdown in the center arena.
-  - `FloatingPopup` dataclass + updater/renderer for target-card consequence callouts (`-9`, `CRIT -15!`, `MISS`, `+7 HP`, `+3 AC`, `DEFEATED!`).
+- **Update `src/dnd2d/ui/dice_showcase.py`:**
+  - Change `DiceShowcase` from auto-dismiss to **explicit Continue** (`require_continue: bool = True` by default):
+    - Increase default `roll_duration` from `0.55s` to `0.85s` with a slightly slower, more readable die tumble rate.
+    - When `elapsed >= roll_duration`, settle into the **Result** phase and hold indefinitely until `advance()` is called.
+    - Calling `advance()` during the `rolling` phase snaps straight to the `result` phase (`elapsed = roll_duration`); calling `advance()` during the `result` phase dismisses the showcase so the next turn proceeds.
+    - Render a prominent clickable **`Continue  [Space]`** button at the bottom of the showcase panel during the `result` phase (exposing `continue_button_rect` for hit-testing and hover state).
+  - Increase `FloatingPopup` default duration from `1.25s` to `2.0s`.
 - **Update `src/dnd2d/ui/combat_scene.py`:**
-  - Integrate `DiceShowcase` and `FloatingPopup` list into `update(dt)`, `handle_event(event)`, and `render(surface)`.
-  - Gate enemy turns and new player action execution while `DiceShowcase.is_active` is True (while allowing `Space`/`Enter`/left-click to skip the showcase immediately, and `R` to restart anytime).
-  - Increase default `enemy_turn_delay` from `0.45s` to `0.65s` (after showcase completion) for comfortable pacing.
-  - Highlight both the acting combatant and target during the showcase.
-  - Increase combat log font size (`19` → `23`), widen log layout slightly if helpful, and add `MOUSEWHEEL` scroll offset support.
+  - Increase default `enemy_turn_delay` from `0.65s` to `1.0s` so enemies clearly announce their turn before rolling.
+  - Route `Space`/`Enter` and left-clicks during an active showcase through `dice_showcase.advance()` (during rolling -> snap to result; during result -> require clicking the **Continue** button or pressing `Space`/`Enter` to advance).
+  - Keep action panel hint updated (`Click Continue or press Space/Enter to proceed`).
 - **Update `tests/test_smoke_ui.py`:**
-  - Add headless smoke tests verifying `DiceShowcase` renders through both `rolling` and `result` phases, `skip()` clears it immediately, floating popups decay cleanly, and enemy turns wait until the showcase finishes.
+  - Verify the showcase stays held indefinitely in the `result` phase across repeated `update(0.1)` calls until explicitly advanced.
+  - Verify clicking/pressing `Space` during `rolling` snaps to `result` (does not dismiss), and clicking `continue_button_rect` or pressing `Space` in `result` dismisses the showcase and unlocks the next turn.
 - **Verification strategy:**
-  - `python -m pytest -v` (all 85+ tests including new headless UI smoke tests).
-  - Manual Playtest Checklist for the user to verify the BG3-style dice feel, pacing, and readability in the live window.
+  - `python -m pytest -v` (all tests including updated headless smoke tests).
+  - Manual Playtest Checklist confirming multi-enemy turns (like 3+ Goblins acting first) are completely readable one roll at a time.
 
 ---
 
@@ -90,22 +95,20 @@ Improve combat readability and tabletop feel in `CombatScene` by slowing down tu
 ## Delivery & Verification
 
 ### Files Created / Modified
-- Created `src/dnd2d/ui/dice_showcase.py` (`DiceShowcase` center-screen animated polyhedral d20/damage/heal/shield showcase with formula math, verdict pills, critical highlights, and `FloatingPopup` rising consequence callouts).
-- Updated `src/dnd2d/ui/combat_scene.py` (integrated `DiceShowcase`, floating popups over target cards, attacker/target spotlighting during rolls, slower enemy turn pacing `0.65s` gated on showcase completion, click/`Space`/`Enter` skip, larger font `23` and `MOUSEWHEEL` scrolling for the Dice & Combat Log).
-- Updated `tests/test_smoke_ui.py` (added headless smoke test for showcase rolling/result phases, click skip, enemy turn gating, popup decay, and combat log scrolling).
-- Updated `tooling/agent-harness/specs/spec-001-core-foundation-and-dice-combat.md` (incremented future roadmap spec numbers `M2`–`M5` to `spec-003`–`spec-006`).
+- `src/dnd2d/ui/dice_showcase.py` (`DiceShowcase` with `0.85s` ease-out rolling tumble, indefinite Result hold, explicit clickable **`Continue [Space]`** button, two-step `advance()` so clicking/Space during rolling reveals the result without dismissing it unread, and `2.0s` `FloatingPopup` consequence callouts).
+- `src/dnd2d/ui/combat_scene.py` (slower `1.0s` pre-action enemy turn beat, explicit Continue button + `Space`/`Enter` progression after every roll, attacker/target card highlighting, larger font `23` and `MOUSEWHEEL` scrolling for the Dice & Combat Log).
+- `tests/test_smoke_ui.py` (verified indefinite hold in Result phase across repeated `update()` calls, click-during-rolling snapping to Result without dismissing, outside-click safety, and Continue button dismissal).
 
 ### Automated Verification
-- **Automated (`pytest`) & Headless Smoke — Verified:** `python -m pytest -v` -> **86 passed in 1.02s** (80 pure-logic/loader tests + 6 headless `SDL_VIDEODRIVER=dummy` UI/boundary tests; zero `pygame` imports in `src/dnd2d/core/` and `src/dnd2d/data_loader/`).
+- **Automated (`pytest`) & Headless Smoke — Verified:** `python -m pytest -v` -> **86 passed in 1.05s** (zero `pygame` imports in `src/dnd2d/core/` and `src/dnd2d/data_loader/`).
 
 ### Manual Playtest Checklist (`User Playtest Needed`)
 1. Launch from the project root in Windows PowerShell:
    ```powershell
    $env:PYTHONPATH="src"; python -m dnd2d
    ```
-2. Trigger an attack (click an enemy or press `Enter`) and confirm a large polyhedral d20 appears in the center arena, tumbles briefly (~0.55s), locks onto the true die face, shows `d20 [X] + mod = total vs AC Y`, displays a bold verdict pill (`HIT!`, `CRITICAL HIT!`, `MISS`, `CRITICAL MISS!`), and shows the damage formula below.
-3. Confirm floating consequence popups (`-X DMG`, `CRIT -X!`, `MISS`, `+X HP`, `+X AC`, `DEFEATED!`) rise cleanly over the affected card while attacker and target cards are highlighted.
-4. Confirm enemy turns wait until the previous roll showcase finishes plus a brief pause (~0.65s), making every enemy roll easy to follow.
-5. Click anywhere or press `Space`/`Enter` mid-showcase to confirm instant skip works without accidentally triggering the next character's action.
-6. Verify the **Dice & Combat Log** is comfortably readable and scrolls smoothly with the mouse wheel.
+2. Start a fight (especially when multiple enemies win initiative) and confirm each enemy pauses ~1.0s announcing its turn, tumbles the d20 (~0.85s), and **stops indefinitely** on the Result screen until you click **Continue [Space]** or press `Space`/`Enter`.
+3. Confirm clicking anywhere *outside* the **Continue** button during the Result phase does not accidentally dismiss the roll.
+4. Confirm clicking or pressing `Space`/`Enter` *during* the rolling animation snaps cleanly to the Result phase (and does not skip reading the result).
+5. Confirm floating consequence popups (`-X DMG`, `CRIT -X!`, `MISS`, `+X HP`, `+X AC`, `DEFEATED!`) stay visible long enough (`~2.0s`) to read clearly alongside the center roll.
 
