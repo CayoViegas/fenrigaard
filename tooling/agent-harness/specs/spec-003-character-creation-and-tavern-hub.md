@@ -3,7 +3,7 @@
 - **Identifier:** `spec-003`
 - **Title:** D&D 5e Character Creation & Tavern Party Hub
 - **Mode:** `full` — Introduces multi-scene navigation (`CharCreationScene` ↔ `TavernScene` ↔ `CombatScene`), pure-Python D&D 5e character creation & party/campaign state, all 12 core D&D 5e classes, BG3 combat-relevant races/subraces, and a data-driven `data/companions.json` registry.
-- **Status:** `Draft`
+- **Status:** `Complete` (explicitly approved and completed on 2026-12-25)
 
 ---
 
