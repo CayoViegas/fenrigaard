@@ -1,0 +1,42 @@
+[
+  {
+    "id": "human",
+    "name": "Human",
+    "ability_bonuses": {
+      "STR": 1,
+      "DEX": 1,
+      "CON": 1,
+      "INT": 1,
+      "WIS": 1,
+      "CHA": 1
+    },
+    "description": "Adaptable and ambitious folk with balanced aptitude across every discipline."
+  },
+  {
+    "id": "elf",
+    "name": "Elf",
+    "ability_bonuses": {
+      "DEX": 2,
+      "INT": 1
+    },
+    "description": "Graceful and keen-minded wanderers attuned to agility and arcane lore."
+  },
+  {
+    "id": "dwarf",
+    "name": "Dwarf",
+    "ability_bonuses": {
+      "CON": 2,
+      "WIS": 1
+    },
+    "description": "Stout and resilient defenders forged in mountain holds."
+  },
+  {
+    "id": "halfling",
+    "name": "Halfling",
+    "ability_bonuses": {
+      "DEX": 2,
+      "CHA": 1
+    },
+    "description": "Nimble and spirited travelers who slip past danger with uncanny luck."
+  }
+]

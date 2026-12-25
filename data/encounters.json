@@ -1,0 +1,77 @@
+[
+  {
+    "id": "goblin_ambush",
+    "name": "Goblin Road Ambush",
+    "min_enemies": 2,
+    "max_enemies": 4,
+    "entries": [
+      {
+        "enemy_id": "goblin",
+        "min_count": 1,
+        "max_count": 3,
+        "weight": 4
+      },
+      {
+        "enemy_id": "giant_rat",
+        "min_count": 1,
+        "max_count": 2,
+        "weight": 2
+      },
+      {
+        "enemy_id": "bandit",
+        "min_count": 1,
+        "max_count": 2,
+        "weight": 2
+      }
+    ],
+    "description": "Skirmishers and hungry vermin springing from the roadside brush."
+  },
+  {
+    "id": "crypt_patrol",
+    "name": "Forgotten Crypt Patrol",
+    "min_enemies": 2,
+    "max_enemies": 3,
+    "entries": [
+      {
+        "enemy_id": "skeleton",
+        "min_count": 1,
+        "max_count": 3,
+        "weight": 4
+      },
+      {
+        "enemy_id": "giant_rat",
+        "min_count": 1,
+        "max_count": 2,
+        "weight": 3
+      }
+    ],
+    "description": "Restless dead and dungeon vermin guarding crumbling stone halls."
+  },
+  {
+    "id": "raider_warband",
+    "name": "Raider Warband",
+    "min_enemies": 2,
+    "max_enemies": 3,
+    "entries": [
+      {
+        "enemy_id": "orc",
+        "min_count": 1,
+        "max_count": 2,
+        "weight": 3
+      },
+      {
+        "enemy_id": "goblin",
+        "min_count": 1,
+        "max_count": 2,
+        "weight": 3
+      },
+      {
+        "enemy_id": "bandit",
+        "min_count": 1,
+        "max_count": 2,
+        "weight": 2
+      }
+    ],
+    "description": "A rough warband of orcs, goblins, and cutthroats seeking a fight."
+  }
+]

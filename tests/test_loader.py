@@ -1,0 +1,261 @@
+"""Unit tests for the JSON game data loader and real data file validation."""
+
+from __future__ import annotations
+
+import ast
+import json
+from pathlib import Path
+
+import pytest
+
+from dnd2d.core.models import ActionType, GameData, TargetSide
+from dnd2d.core.rules import Ability
+from dnd2d.data_loader.loader import load_game_data
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+REAL_DATA_DIR = REPO_ROOT / "data"
+
+
+def _write_json(path: Path, payload: object) -> None:
+    path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+
+
+def _create_valid_data_dir(tmp_path: Path) -> Path:
+    _write_json(
+        tmp_path / "races.json",
+        [
+            {
+                "id": "human",
+                "name": "Human",
+                "ability_bonuses": {"STR": 1, "DEX": 1},
+                "description": "Versatile.",
+            }
+        ],
+    )
+    _write_json(
+        tmp_path / "actions.json",
+        [
+            {
+                "id": "slash",
+                "name": "Slash",
+                "action_type": "attack",
+                "target_side": "enemy",
+                "ability": "STR",
+                "damage_dice": "1d8",
+                "description": "A melee strike.",
+            },
+            {
+                "id": "mend",
+                "name": "Mend",
+                "action_type": "heal",
+                "target_side": "ally",
+                "ability": "WIS",
+                "heal_dice": "1d6",
+                "description": "Restores health.",
+            },
+            {
+                "id": "guard",
+                "name": "Guard",
+                "action_type": "defend",
+                "target_side": "self",
+                "ac_bonus": 2,
+                "description": "Raises defenses.",
+            },
+        ],
+    )
+    _write_json(
+        tmp_path / "classes.json",
+        [
+            {
+                "id": "fighter",
+                "name": "Fighter",
+                "sprite_id": "class_fighter",
+                "hit_die": 10,
+                "base_ac": 16,
+                "base_abilities": {
+                    "STR": 15,
+                    "DEX": 12,
+                    "CON": 14,
+                    "INT": 8,
+                    "WIS": 10,
+                    "CHA": 10,
+                },
+                "proficient_abilities": ["STR", "CON"],
+                "action_ids": ["slash", "guard"],
+                "description": "Frontline warrior.",
+            }
+        ],
+    )
+    _write_json(
+        tmp_path / "enemies.json",
+        [
+            {
+                "id": "goblin",
+                "name": "Goblin",
+                "sprite_id": "enemy_goblin",
+                "max_hp": 7,
+                "ac": 14,
+                "abilities": {
+                    "STR": 8,
+                    "DEX": 14,
+                    "CON": 10,
+                    "INT": 10,
+                    "WIS": 8,
+                    "CHA": 8,
+                },
+                "attack_bonus": 4,
+                "action_ids": ["slash"],
+                "cr": 0.25,
+                "description": "A sneaky goblin.",
+            }
+        ],
+    )
+    _write_json(
+        tmp_path / "encounters.json",
+        [
+            {
+                "id": "ambush",
+                "name": "Goblin Ambush",
+                "min_enemies": 1,
+                "max_enemies": 2,
+                "entries": [
+                    {
+                        "enemy_id": "goblin",
+                        "min_count": 1,
+                        "max_count": 2,
+                        "weight": 1,
+                    }
+                ],
+                "description": "A small group of goblins.",
+            }
+        ],
+    )
+    return tmp_path
+
+
+class TestRealGameData:
+    def test_loads_real_starter_registries(self) -> None:
+        data = load_game_data(REAL_DATA_DIR)
+
+        assert isinstance(data, GameData)
+        assert set(data.races.keys()) == {"human", "elf", "dwarf", "halfling"}
+        assert set(data.classes.keys()) == {"fighter", "wizard", "rogue", "cleric"}
+        assert {"goblin", "skeleton", "orc", "bandit", "giant_rat"}.issubset(
+            data.enemies.keys()
+        )
+        assert len(data.actions) >= 12
+        assert len(data.encounters) >= 1
+
+    def test_starter_entities_have_sprite_ids_and_valid_actions(self) -> None:
+        data = load_game_data(REAL_DATA_DIR)
+
+        for char_class in data.classes.values():
+            assert char_class.sprite_id
+            assert len(char_class.action_ids) >= 2
+            for action_id in char_class.action_ids:
+                assert action_id in data.actions
+
+        for enemy in data.enemies.values():
+            assert enemy.sprite_id
+            assert enemy.max_hp > 0
+            assert len(enemy.action_ids) >= 1
+            for action_id in enemy.action_ids:
+                assert action_id in data.actions
+
+        assert data.actions["magic_missile"].auto_hit is True
+        assert data.actions["magic_missile"].action_type is ActionType.ATTACK
+        assert data.actions["cure_wounds"].action_type is ActionType.HEAL
+        assert data.actions["cure_wounds"].target_side is TargetSide.ALLY
+
+
+class TestLoaderValidation:
+    def test_loads_valid_minimal_directory(self, tmp_path: Path) -> None:
+        data_dir = _create_valid_data_dir(tmp_path)
+        data = load_game_data(data_dir)
+
+        assert data.races["human"].ability_bonuses[Ability.STR] == 1
+        assert data.actions["slash"].damage_dice == "1d8"
+        assert data.classes["fighter"].hit_die == 10
+        assert data.enemies["goblin"].attack_bonus == 4
+        assert data.encounters["ambush"].entries[0].enemy_id == "goblin"
+
+    def test_missing_file_raises_value_error(self, tmp_path: Path) -> None:
+        data_dir = _create_valid_data_dir(tmp_path)
+        (data_dir / "enemies.json").unlink()
+
+        with pytest.raises(ValueError, match="enemies.json"):
+            load_game_data(data_dir)
+
+    def test_duplicate_id_raises_value_error(self, tmp_path: Path) -> None:
+        data_dir = _create_valid_data_dir(tmp_path)
+        races = json.loads((data_dir / "races.json").read_text(encoding="utf-8"))
+        races.append(dict(races[0]))
+        _write_json(data_dir / "races.json", races)
+
+        with pytest.raises(ValueError, match="Duplicate"):
+            load_game_data(data_dir)
+
+    def test_invalid_dice_expression_raises_value_error(self, tmp_path: Path) -> None:
+        data_dir = _create_valid_data_dir(tmp_path)
+        actions = json.loads((data_dir / "actions.json").read_text(encoding="utf-8"))
+        actions[0]["damage_dice"] = "bad_dice"
+        _write_json(data_dir / "actions.json", actions)
+
+        with pytest.raises(ValueError, match="damage_dice|dice"):
+            load_game_data(data_dir)
+
+    def test_missing_required_field_raises_value_error(self, tmp_path: Path) -> None:
+        data_dir = _create_valid_data_dir(tmp_path)
+        enemies = json.loads((data_dir / "enemies.json").read_text(encoding="utf-8"))
+        del enemies[0]["max_hp"]
+        _write_json(data_dir / "enemies.json", enemies)
+
+        with pytest.raises(ValueError, match="max_hp"):
+            load_game_data(data_dir)
+
+    def test_class_unknown_action_reference_raises_value_error(self, tmp_path: Path) -> None:
+        data_dir = _create_valid_data_dir(tmp_path)
+        classes = json.loads((data_dir / "classes.json").read_text(encoding="utf-8"))
+        classes[0]["action_ids"].append("nonexistent_action")
+        _write_json(data_dir / "classes.json", classes)
+
+        with pytest.raises(ValueError, match="nonexistent_action"):
+            load_game_data(data_dir)
+
+    def test_enemy_unknown_action_reference_raises_value_error(self, tmp_path: Path) -> None:
+        data_dir = _create_valid_data_dir(tmp_path)
+        enemies = json.loads((data_dir / "enemies.json").read_text(encoding="utf-8"))
+        enemies[0]["action_ids"] = ["ghost_attack"]
+        _write_json(data_dir / "enemies.json", enemies)
+
+        with pytest.raises(ValueError, match="ghost_attack"):
+            load_game_data(data_dir)
+
+    def test_encounter_unknown_enemy_reference_raises_value_error(self, tmp_path: Path) -> None:
+        data_dir = _create_valid_data_dir(tmp_path)
+        encounters = json.loads((data_dir / "encounters.json").read_text(encoding="utf-8"))
+        encounters[0]["entries"][0]["enemy_id"] = "dragon"
+        _write_json(data_dir / "encounters.json", encounters)
+
+        with pytest.raises(ValueError, match="dragon"):
+            load_game_data(data_dir)
+
+
+def test_data_loader_modules_do_not_import_pygame() -> None:
+    loader_dir = REPO_ROOT / "src" / "dnd2d" / "data_loader"
+    py_files = list(loader_dir.glob("*.py"))
+    assert py_files, "Expected Python modules under src/dnd2d/data_loader/"
+
+    for py_file in py_files:
+        tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    assert not alias.name.startswith("pygame"), (
+                        f"Forbidden pygame import in {py_file}"
+                    )
+            elif isinstance(node, ast.ImportFrom):
+                module = node.module or ""
+                assert not module.startswith("pygame"), (
+                    f"Forbidden pygame import in {py_file}"
+                )

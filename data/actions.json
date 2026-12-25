@@ -1,0 +1,152 @@
+[
+  {
+    "id": "longsword_strike",
+    "name": "Longsword Strike",
+    "action_type": "attack",
+    "target_side": "enemy",
+    "ability": "STR",
+    "damage_dice": "1d8",
+    "description": "A disciplined melee slash with a steel longsword."
+  },
+  {
+    "id": "shield_bash",
+    "name": "Shield Bash",
+    "action_type": "attack",
+    "target_side": "enemy",
+    "ability": "STR",
+    "damage_dice": "1d4",
+    "description": "A heavy close-quarters slam with a fortified shield."
+  },
+  {
+    "id": "second_wind",
+    "name": "Second Wind",
+    "action_type": "heal",
+    "target_side": "self",
+    "heal_dice": "1d10+1",
+    "description": "Draw on martial stamina to recover hit points."
+  },
+  {
+    "id": "fire_bolt",
+    "name": "Fire Bolt",
+    "action_type": "attack",
+    "target_side": "enemy",
+    "ability": "INT",
+    "damage_dice": "1d10",
+    "description": "Hurl a mote of arcane flame at a foe."
+  },
+  {
+    "id": "magic_missile",
+    "name": "Magic Missile",
+    "action_type": "attack",
+    "target_side": "enemy",
+    "damage_dice": "2d4+2",
+    "auto_hit": true,
+    "description": "Unleash darts of glowing force that strike their target unerringly."
+  },
+  {
+    "id": "arcane_ward",
+    "name": "Arcane Ward",
+    "action_type": "defend",
+    "target_side": "self",
+    "ac_bonus": 3,
+    "description": "Raise a shimmering barrier of force, boosting AC until your next turn."
+  },
+  {
+    "id": "dagger_stab",
+    "name": "Dagger Stab",
+    "action_type": "attack",
+    "target_side": "enemy",
+    "ability": "DEX",
+    "damage_dice": "1d4",
+    "description": "A swift, precise thrust with a balanced dagger."
+  },
+  {
+    "id": "sneak_strike",
+    "name": "Sneak Strike",
+    "action_type": "attack",
+    "target_side": "enemy",
+    "ability": "DEX",
+    "damage_dice": "2d6",
+    "description": "Exploit an opening to deliver a devastating precision blow."
+  },
+  {
+    "id": "evade",
+    "name": "Evade",
+    "action_type": "defend",
+    "target_side": "self",
+    "ac_bonus": 3,
+    "description": "Adopt a nimble stance to dodge incoming attacks until your next turn."
+  },
+  {
+    "id": "mace_smite",
+    "name": "Mace Smite",
+    "action_type": "attack",
+    "target_side": "enemy",
+    "ability": "STR",
+    "damage_dice": "1d6",
+    "description": "Strike a foe with a consecrated iron mace."
+  },
+  {
+    "id": "cure_wounds",
+    "name": "Cure Wounds",
+    "action_type": "heal",
+    "target_side": "ally",
+    "ability": "WIS",
+    "heal_dice": "1d8",
+    "description": "Channel divine light to mend an ally's wounds."
+  },
+  {
+    "id": "sacred_flame",
+    "name": "Sacred Flame",
+    "action_type": "attack",
+    "target_side": "enemy",
+    "ability": "WIS",
+    "damage_dice": "1d8",
+    "description": "Call down radiant fire upon a target."
+  },
+  {
+    "id": "scimitar_slash",
+    "name": "Scimitar Slash",
+    "action_type": "attack",
+    "target_side": "enemy",
+    "ability": "DEX",
+    "damage_dice": "1d6",
+    "description": "A quick cut with a notched curved blade."
+  },
+  {
+    "id": "rusty_blade",
+    "name": "Rusty Blade",
+    "action_type": "attack",
+    "target_side": "enemy",
+    "ability": "DEX",
+    "damage_dice": "1d6",
+    "description": "A jagged thrust with an ancient corroded shortsword."
+  },
+  {
+    "id": "greataxe_cleave",
+    "name": "Greataxe Cleave",
+    "action_type": "attack",
+    "target_side": "enemy",
+    "ability": "STR",
+    "damage_dice": "1d12",
+    "description": "A brutal overhead chop with a heavy greataxe."
+  },
+  {
+    "id": "club_smash",
+    "name": "Club Smash",
+    "action_type": "attack",
+    "target_side": "enemy",
+    "ability": "STR",
+    "damage_dice": "1d6",
+    "description": "A crude swing with an iron-shod wooden club."
+  },
+  {
+    "id": "rat_bite",
+    "name": "Rat Bite",
+    "action_type": "attack",
+    "target_side": "enemy",
+    "ability": "DEX",
+    "damage_dice": "1d4",
+    "description": "A vicious snap with oversized vermin fangs."
+  }
+]

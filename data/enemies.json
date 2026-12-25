@@ -1,0 +1,97 @@
+[
+  {
+    "id": "goblin",
+    "name": "Goblin",
+    "sprite_id": "enemy_goblin",
+    "max_hp": 7,
+    "ac": 14,
+    "abilities": {
+      "STR": 8,
+      "DEX": 14,
+      "CON": 10,
+      "INT": 10,
+      "WIS": 8,
+      "CHA": 8
+    },
+    "attack_bonus": 4,
+    "action_ids": ["scimitar_slash"],
+    "cr": 0.25,
+    "description": "A cunning, nimble raider armed with a notched scimitar."
+  },
+  {
+    "id": "skeleton",
+    "name": "Skeleton",
+    "sprite_id": "enemy_skeleton",
+    "max_hp": 13,
+    "ac": 13,
+    "abilities": {
+      "STR": 10,
+      "DEX": 14,
+      "CON": 15,
+      "INT": 6,
+      "WIS": 8,
+      "CHA": 5
+    },
+    "attack_bonus": 4,
+    "action_ids": ["rusty_blade"],
+    "cr": 0.25,
+    "description": "An animated pile of ancient bones clutching a rusted shortsword."
+  },
+  {
+    "id": "orc",
+    "name": "Orc",
+    "sprite_id": "enemy_orc",
+    "max_hp": 15,
+    "ac": 13,
+    "abilities": {
+      "STR": 16,
+      "DEX": 12,
+      "CON": 16,
+      "INT": 7,
+      "WIS": 11,
+      "CHA": 10
+    },
+    "attack_bonus": 5,
+    "action_ids": ["greataxe_cleave"],
+    "cr": 0.5,
+    "description": "A fierce warrior driven by battle fury and heavy iron."
+  },
+  {
+    "id": "bandit",
+    "name": "Bandit",
+    "sprite_id": "enemy_bandit",
+    "max_hp": 11,
+    "ac": 12,
+    "abilities": {
+      "STR": 11,
+      "DEX": 12,
+      "CON": 12,
+      "INT": 10,
+      "WIS": 10,
+      "CHA": 10
+    },
+    "attack_bonus": 3,
+    "action_ids": ["club_smash"],
+    "cr": 0.125,
+    "description": "A desperate highwayman looking for easy plunder."
+  },
+  {
+    "id": "giant_rat",
+    "name": "Giant Rat",
+    "sprite_id": "enemy_giant_rat",
+    "max_hp": 7,
+    "ac": 12,
+    "abilities": {
+      "STR": 7,
+      "DEX": 15,
+      "CON": 11,
+      "INT": 2,
+      "WIS": 10,
+      "CHA": 4
+    },
+    "attack_bonus": 4,
+    "action_ids": ["rat_bite"],
+    "cr": 0.125,
+    "description": "An overgrown dungeon vermin that attacks in hungry packs."
+  }
+]

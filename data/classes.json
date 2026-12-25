@@ -1,0 +1,74 @@
+[
+  {
+    "id": "fighter",
+    "name": "Fighter",
+    "sprite_id": "class_fighter",
+    "hit_die": 10,
+    "base_ac": 16,
+    "base_abilities": {
+      "STR": 15,
+      "DEX": 12,
+      "CON": 14,
+      "INT": 8,
+      "WIS": 10,
+      "CHA": 10
+    },
+    "proficient_abilities": ["STR", "CON"],
+    "action_ids": ["longsword_strike", "shield_bash", "second_wind"],
+    "description": "Armored frontline warrior trained in martial combat and endurance."
+  },
+  {
+    "id": "wizard",
+    "name": "Wizard",
+    "sprite_id": "class_wizard",
+    "hit_die": 6,
+    "base_ac": 12,
+    "base_abilities": {
+      "STR": 8,
+      "DEX": 14,
+      "CON": 12,
+      "INT": 15,
+      "WIS": 12,
+      "CHA": 10
+    },
+    "proficient_abilities": ["INT", "WIS"],
+    "action_ids": ["fire_bolt", "magic_missile", "arcane_ward"],
+    "description": "Scholar of arcane magic who bends elemental fire and force."
+  },
+  {
+    "id": "rogue",
+    "name": "Rogue",
+    "sprite_id": "class_rogue",
+    "hit_die": 8,
+    "base_ac": 14,
+    "base_abilities": {
+      "STR": 10,
+      "DEX": 15,
+      "CON": 12,
+      "INT": 12,
+      "WIS": 10,
+      "CHA": 14
+    },
+    "proficient_abilities": ["DEX", "INT"],
+    "action_ids": ["dagger_stab", "sneak_strike", "evade"],
+    "description": "Agile skirmisher specializing in precision strikes and evasion."
+  },
+  {
+    "id": "cleric",
+    "name": "Cleric",
+    "sprite_id": "class_cleric",
+    "hit_die": 8,
+    "base_ac": 15,
+    "base_abilities": {
+      "STR": 14,
+      "DEX": 10,
+      "CON": 14,
+      "INT": 8,
+      "WIS": 15,
+      "CHA": 12
+    },
+    "proficient_abilities": ["WIS", "CHA"],
+    "action_ids": ["mace_smite", "cure_wounds", "sacred_flame"],
+    "description": "Devoted champion wielding restorative miracles and radiant wrath."
+  }
+]
