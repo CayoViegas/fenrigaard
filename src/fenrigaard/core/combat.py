@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import random
 
-from dnd2d.core.dice import parse_dice, roll, roll_damage
-from dnd2d.core.models import (
+from fenrigaard.core.dice import parse_dice, roll, roll_damage
+from fenrigaard.core.models import (
     Action,
     ActionType,
     Combatant,
@@ -15,7 +15,7 @@ from dnd2d.core.models import (
     GameData,
     TargetSide,
 )
-from dnd2d.core.rules import Ability, proficiency_bonus
+from fenrigaard.core.rules import Ability, proficiency_bonus
 
 _STARTER_PARTY_PRESETS: tuple[tuple[str, str, str, str], ...] = (
     ("party_fighter", "Aldric", "fighter", "human"),

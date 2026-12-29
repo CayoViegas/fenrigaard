@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from dnd2d.core.models import ActionType, GameData, TargetSide
-from dnd2d.core.rules import Ability
-from dnd2d.data_loader.loader import load_game_data
+from fenrigaard.core.models import ActionType, GameData, TargetSide
+from fenrigaard.core.rules import Ability
+from fenrigaard.data_loader.loader import load_game_data
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 REAL_DATA_DIR = REPO_ROOT / "data"
@@ -471,9 +471,9 @@ class TestLoaderValidation:
 
 
 def test_data_loader_modules_do_not_import_pygame() -> None:
-    loader_dir = REPO_ROOT / "src" / "dnd2d" / "data_loader"
+    loader_dir = REPO_ROOT / "src" / "fenrigaard" / "data_loader"
     py_files = list(loader_dir.glob("*.py"))
-    assert py_files, "Expected Python modules under src/dnd2d/data_loader/"
+    assert py_files, "Expected Python modules under src/fenrigaard/data_loader/"
 
     for py_file in py_files:
         tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))

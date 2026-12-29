@@ -13,7 +13,7 @@ Do not create root-level `specs/`, `tasks/`, `plans/`, `qa/`, `research/`, `audi
 
 This repository is **Fenrigaard**, a **2D turn-based RPG built with Python and `pygame-ce`**, designed as a functional and highly extensible prototype (especially for expanding story, encounters, items, and enemies through data).
 
-The repository was formerly called `dnd-2d`; the Python package is still `dnd2d`.
+The repository was formerly called `dnd-2d`.
 
 ## Supported Runtimes
 

@@ -1,4 +1,4 @@
-"""Playable pygame-ce Character Creation scene backed by `dnd2d.core.character_creation`."""
+"""Playable pygame-ce Character Creation scene backed by `fenrigaard.core.character_creation`."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from collections.abc import Callable
 
 import pygame
 
-from dnd2d.core.character_creation import (
+from fenrigaard.core.character_creation import (
     POINT_BUY_BUDGET,
     POINT_BUY_COSTS,
     POINT_BUY_MAX,
@@ -19,9 +19,9 @@ from dnd2d.core.character_creation import (
     point_buy_remaining,
     roll_4d6_drop_lowest,
 )
-from dnd2d.core.models import Action, ActionType, Combatant, GameData, Race, TargetSide
-from dnd2d.core.rules import Ability, AbilityScores
-from dnd2d.ui.assets import AssetProvider
+from fenrigaard.core.models import Action, ActionType, Combatant, GameData, Race, TargetSide
+from fenrigaard.core.rules import Ability, AbilityScores
+from fenrigaard.ui.assets import AssetProvider
 
 Color = tuple[int, int, int]
 

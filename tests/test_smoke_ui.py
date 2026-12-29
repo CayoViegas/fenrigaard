@@ -13,19 +13,19 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 import pygame
 import pytest
 
-from dnd2d.core.combat import build_starter_party, perform_action, start_combat
-from dnd2d.core.events import JourneyState
-from dnd2d.core.models import CombatOutcome, Combatant, CombatState
-from dnd2d.core.party import MAX_PARTY_SIZE, create_campaign
-from dnd2d.core.rules import Ability
-from dnd2d.data_loader.loader import load_game_data
-from dnd2d.ui.app import GameApp, resolve_project_root
-from dnd2d.ui.assets import AssetProvider
-from dnd2d.ui.char_creation_scene import CharCreationScene
-from dnd2d.ui.combat_scene import CombatScene
-from dnd2d.ui.event_scene import EventScene
-from dnd2d.ui.scene_art import SceneArtProvider
-from dnd2d.ui.tavern_scene import TavernScene
+from fenrigaard.core.combat import build_starter_party, perform_action, start_combat
+from fenrigaard.core.events import JourneyState
+from fenrigaard.core.models import CombatOutcome, Combatant, CombatState
+from fenrigaard.core.party import MAX_PARTY_SIZE, create_campaign
+from fenrigaard.core.rules import Ability
+from fenrigaard.data_loader.loader import load_game_data
+from fenrigaard.ui.app import GameApp, resolve_project_root
+from fenrigaard.ui.assets import AssetProvider
+from fenrigaard.ui.char_creation_scene import CharCreationScene
+from fenrigaard.ui.combat_scene import CombatScene
+from fenrigaard.ui.event_scene import EventScene
+from fenrigaard.ui.scene_art import SceneArtProvider
+from fenrigaard.ui.tavern_scene import TavernScene
 
 PROJECT_ROOT = resolve_project_root()
 DATA_DIR = PROJECT_ROOT / "data"
@@ -829,7 +829,7 @@ def test_game_app_headless_loop_smoke() -> None:
 
 
 def test_core_and_data_loader_have_zero_pygame_imports() -> None:
-    src_root = PROJECT_ROOT / "src" / "dnd2d"
+    src_root = PROJECT_ROOT / "src" / "fenrigaard"
     for package_name in ("core", "data_loader"):
         for py_file in (src_root / package_name).rglob("*.py"):
             tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))

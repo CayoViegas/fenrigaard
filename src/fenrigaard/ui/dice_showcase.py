@@ -7,9 +7,9 @@ from dataclasses import dataclass
 
 import pygame
 
-from dnd2d.core.dice import RollMode, RollResult
-from dnd2d.core.models import CombatEvent
-from dnd2d.core.rules import CheckResult
+from fenrigaard.core.dice import RollMode, RollResult
+from fenrigaard.core.models import CombatEvent
+from fenrigaard.core.rules import CheckResult
 
 Color = tuple[int, int, int]
 

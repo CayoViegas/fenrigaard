@@ -8,7 +8,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import Enum
 
-from dnd2d.core.dice import RollMode, RollResult, roll
+from fenrigaard.core.dice import RollMode, RollResult, roll
 
 
 class Ability(str, Enum):

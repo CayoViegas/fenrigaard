@@ -8,16 +8,16 @@ from typing import Protocol
 
 import pygame
 
-from dnd2d.core.events import JourneyState
-from dnd2d.core.models import CombatOutcome, Combatant, CombatState, GameData
-from dnd2d.core.party import CampaignState, create_campaign
-from dnd2d.data_loader.loader import load_game_data
-from dnd2d.ui.assets import AssetProvider
-from dnd2d.ui.char_creation_scene import CharCreationScene
-from dnd2d.ui.combat_scene import CombatScene
-from dnd2d.ui.event_scene import EventScene
-from dnd2d.ui.scene_art import SceneArtProvider
-from dnd2d.ui.tavern_scene import TavernScene
+from fenrigaard.core.events import JourneyState
+from fenrigaard.core.models import CombatOutcome, Combatant, CombatState, GameData
+from fenrigaard.core.party import CampaignState, create_campaign
+from fenrigaard.data_loader.loader import load_game_data
+from fenrigaard.ui.assets import AssetProvider
+from fenrigaard.ui.char_creation_scene import CharCreationScene
+from fenrigaard.ui.combat_scene import CombatScene
+from fenrigaard.ui.event_scene import EventScene
+from fenrigaard.ui.scene_art import SceneArtProvider
+from fenrigaard.ui.tavern_scene import TavernScene
 
 _DEFAULT_WINDOW_SIZE: tuple[int, int] = (1280, 720)
 _TARGET_FPS: int = 60
@@ -78,7 +78,7 @@ class GameApp:
             rng=self.rng,
             screen_size=self.window_size,
         )
-        pygame.display.set_caption("D&D 2D — Character Creation")
+        pygame.display.set_caption("Fenrigaard — Character Creation")
 
     def _on_character_created(self, hero: Combatant) -> None:
         assert self.game_data is not None
@@ -98,7 +98,7 @@ class GameApp:
             scene_art=self.scene_art,
             screen_size=self.window_size,
         )
-        pygame.display.set_caption("D&D 2D — The Hearthstone Tavern")
+        pygame.display.set_caption("Fenrigaard — The Hearthstone Tavern")
 
     def _on_embark_journey(self) -> None:
         assert self.game_data is not None and self.campaign is not None
@@ -124,7 +124,7 @@ class GameApp:
             rng=self.rng,
             screen_size=self.window_size,
         )
-        pygame.display.set_caption("D&D 2D — Whispering Forest Journey")
+        pygame.display.set_caption("Fenrigaard — Whispering Forest Journey")
 
     def _on_event_trigger_combat(self, pool_id: str) -> None:
         assert self.game_data is not None and self.assets is not None and self.campaign is not None
@@ -139,7 +139,7 @@ class GameApp:
             return_button_label="Continue Journey",
             on_return_to_tavern=self._on_journey_combat_return,
         )
-        pygame.display.set_caption("D&D 2D — Forest Encounter")
+        pygame.display.set_caption("Fenrigaard — Forest Encounter")
 
     def _on_journey_combat_return(self, combat_state: CombatState) -> None:
         assert self.campaign is not None and self.game_data is not None
@@ -162,7 +162,7 @@ class GameApp:
             return_button_label="Return to Tavern",
             on_return_to_tavern=self._on_return_to_tavern,
         )
-        pygame.display.set_caption("D&D 2D — Combat Arena")
+        pygame.display.set_caption("Fenrigaard — Combat Arena")
 
     def _on_return_to_tavern(self, combat_state: CombatState) -> None:
         assert self.campaign is not None
