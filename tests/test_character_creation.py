@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from dnd2d.core.character_creation import (
+from fenrigaard.core.character_creation import (
     POINT_BUY_BUDGET,
     POINT_BUY_COSTS,
     POINT_BUY_MAX,
@@ -21,9 +21,9 @@ from dnd2d.core.character_creation import (
     point_buy_remaining,
     roll_4d6_drop_lowest,
 )
-from dnd2d.core.models import GameData
-from dnd2d.core.rules import Ability, AbilityScores
-from dnd2d.data_loader.loader import load_game_data
+from fenrigaard.core.models import GameData
+from fenrigaard.core.rules import Ability, AbilityScores
+from fenrigaard.data_loader.loader import load_game_data
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 REAL_DATA_DIR = REPO_ROOT / "data"

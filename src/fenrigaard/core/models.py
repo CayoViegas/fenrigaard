@@ -5,8 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from enum import Enum
 
-from dnd2d.core.dice import RollResult
-from dnd2d.core.rules import Ability, AbilityScores
+from fenrigaard.core.dice import RollResult
+from fenrigaard.core.rules import Ability, AbilityScores
 
 
 class ActionType(str, Enum):

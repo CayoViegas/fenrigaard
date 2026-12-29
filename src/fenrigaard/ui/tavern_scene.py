@@ -1,4 +1,4 @@
-"""Playable pygame-ce Tavern Hub scene backed by `dnd2d.core.party.CampaignState`."""
+"""Playable pygame-ce Tavern Hub scene backed by `fenrigaard.core.party.CampaignState`."""
 
 from __future__ import annotations
 
@@ -6,11 +6,11 @@ from collections.abc import Callable
 
 import pygame
 
-from dnd2d.core.models import Action, ActionType, Combatant, GameData, TargetSide
-from dnd2d.core.party import MAX_PARTY_SIZE, CampaignState
-from dnd2d.core.rules import Ability
-from dnd2d.ui.assets import AssetProvider
-from dnd2d.ui.scene_art import SceneArtProvider
+from fenrigaard.core.models import Action, ActionType, Combatant, GameData, TargetSide
+from fenrigaard.core.party import MAX_PARTY_SIZE, CampaignState
+from fenrigaard.core.rules import Ability
+from fenrigaard.ui.assets import AssetProvider
+from fenrigaard.ui.scene_art import SceneArtProvider
 
 Color = tuple[int, int, int]
 

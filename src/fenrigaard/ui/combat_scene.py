@@ -1,4 +1,4 @@
-"""Playable pygame-ce combat arena scene backed by `dnd2d.core.combat`."""
+"""Playable pygame-ce combat arena scene backed by `fenrigaard.core.combat`."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 
 import pygame
 
-from dnd2d.core.combat import (
+from fenrigaard.core.combat import (
     build_starter_party,
     choose_enemy_action,
     get_active_combatant,
@@ -17,7 +17,7 @@ from dnd2d.core.combat import (
     roll_encounter,
     start_combat,
 )
-from dnd2d.core.models import (
+from fenrigaard.core.models import (
     Action,
     ActionType,
     Combatant,
@@ -27,8 +27,8 @@ from dnd2d.core.models import (
     GameData,
     TargetSide,
 )
-from dnd2d.ui.assets import AssetProvider
-from dnd2d.ui.dice_showcase import DiceShowcase, FloatingPopup
+from fenrigaard.ui.assets import AssetProvider
+from fenrigaard.ui.dice_showcase import DiceShowcase, FloatingPopup
 
 Color = tuple[int, int, int]
 

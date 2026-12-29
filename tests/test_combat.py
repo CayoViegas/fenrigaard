@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from dnd2d.core.combat import (
+from fenrigaard.core.combat import (
     build_starter_party,
     choose_enemy_action,
     get_active_combatant,
@@ -17,13 +17,13 @@ from dnd2d.core.combat import (
     roll_encounter,
     start_combat,
 )
-from dnd2d.core.models import (
+from fenrigaard.core.models import (
     CombatOutcome,
     Combatant,
     GameData,
 )
-from dnd2d.core.rules import AbilityScores
-from dnd2d.data_loader.loader import load_game_data
+from fenrigaard.core.rules import AbilityScores
+from fenrigaard.data_loader.loader import load_game_data
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 REAL_DATA_DIR = REPO_ROOT / "data"
@@ -552,9 +552,9 @@ class TestLastStandingEnemySurrender:
 
 def test_core_and_data_loader_have_zero_pygame_imports() -> None:
     for subdir in ("core", "data_loader"):
-        pkg_dir = REPO_ROOT / "src" / "dnd2d" / subdir
+        pkg_dir = REPO_ROOT / "src" / "fenrigaard" / subdir
         py_files = list(pkg_dir.glob("*.py"))
-        assert py_files, f"Expected Python modules under src/dnd2d/{subdir}/"
+        assert py_files, f"Expected Python modules under src/fenrigaard/{subdir}/"
 
         for py_file in py_files:
             tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))

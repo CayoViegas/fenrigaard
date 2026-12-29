@@ -6,7 +6,7 @@ import random
 
 import pytest
 
-from dnd2d.core.dice import RollMode, RollResult, parse_dice, roll, roll_damage
+from fenrigaard.core.dice import RollMode, RollResult, parse_dice, roll, roll_damage
 
 
 class TestParseDice:

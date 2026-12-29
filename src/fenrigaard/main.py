@@ -1,8 +1,8 @@
-"""Entry point for launching the D&D 2D combat prototype."""
+"""Entry point for launching the Fenrigaard prototype."""
 
 from __future__ import annotations
 
-from dnd2d.ui.app import GameApp
+from fenrigaard.ui.app import GameApp
 
 
 def main() -> None:

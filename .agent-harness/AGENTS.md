@@ -13,7 +13,7 @@ Do not create root-level `specs/`, `tasks/`, `plans/`, `qa/`, `research/`, `audi
 
 This repository is **Fenrigaard**, a **2D turn-based RPG built with Python and `pygame-ce`**, designed as a functional and highly extensible prototype (especially for expanding story, encounters, items, and enemies through data).
 
-The repository was formerly called `dnd-2d`; the Python package is still `dnd2d`.
+The repository was formerly called `dnd-2d`.
 
 ## Supported Runtimes
 
@@ -32,7 +32,8 @@ Artifacts are shared: a spec started in one runtime may be continued in the othe
 ## Global Repository Rules
 
 - **English-only repository content:** All files committed to the repository — source code, comments, docstrings, tests, data files, specs, plans, tasks, QA reports, audits, completion reports, and Conventional Commit messages — must be written in **English**. (Chat responses follow the user's conversation language.)
-- **Manual Git commits only:** Agents must **not** run `git commit` or `git push`. After completing harness milestones or notable changes, always provide the user with a suggested **Conventional Commits** message (in English) and the exact list of files/folders to stage and commit manually.
+- **Manual Git only:** Agents must **not** run Git commands that change the repository or the remote (`add`, `commit`, `branch`, `switch`, `merge`, `rebase`, `pull`, `push`, etc.); read-only commands are fine. Whenever a Git step is needed, give the user the exact commands in order, the files/folders to stage, and a suggested **Conventional Commits** message (in English).
+- **Branch-based workflow:** work never happens directly on `master`. Each spec or contained change gets a `<type>/<short-slug>` branch (e.g., `feat/cavern-dungeon`, `refactor/rename-package`), reaches `master` through a pull request, and is followed by a local `pull` before the next branch starts. Before editing files, check the current branch and, if it is `master`, give the user the command to create the branch.
 
 ## Execution Modes: `lite` vs `full`
 

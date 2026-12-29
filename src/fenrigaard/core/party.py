@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 
-from dnd2d.core.character_creation import build_companion_combatant
-from dnd2d.core.models import Combatant, CombatOutcome, CombatState, GameData
+from fenrigaard.core.character_creation import build_companion_combatant
+from fenrigaard.core.models import Combatant, CombatOutcome, CombatState, GameData
 
 MAX_PARTY_SIZE = 4
 

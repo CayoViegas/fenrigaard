@@ -5,8 +5,8 @@ from __future__ import annotations
 import random
 from dataclasses import dataclass
 
-from dnd2d.core.models import Combatant, CompanionTemplate, GameData
-from dnd2d.core.rules import Ability, AbilityScores
+from fenrigaard.core.models import Combatant, CompanionTemplate, GameData
+from fenrigaard.core.rules import Ability, AbilityScores
 
 POINT_BUY_BUDGET = 27
 POINT_BUY_MIN = 8

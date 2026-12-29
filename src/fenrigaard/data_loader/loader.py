@@ -6,8 +6,8 @@ import json
 from pathlib import Path
 from typing import Any
 
-from dnd2d.core.dice import parse_dice
-from dnd2d.core.models import (
+from fenrigaard.core.dice import parse_dice
+from fenrigaard.core.models import (
     Action,
     ActionType,
     CharacterClass,
@@ -25,7 +25,7 @@ from dnd2d.core.models import (
     Race,
     TargetSide,
 )
-from dnd2d.core.rules import Ability, AbilityScores
+from fenrigaard.core.rules import Ability, AbilityScores
 
 
 def _read_json_list(data_dir: Path, filename: str) -> list[dict[str, Any]]:

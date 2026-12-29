@@ -5,8 +5,8 @@ from __future__ import annotations
 import random
 from dataclasses import dataclass
 
-from dnd2d.core.dice import RollMode
-from dnd2d.core.models import (
+from fenrigaard.core.dice import RollMode
+from fenrigaard.core.models import (
     CombatOutcome,
     CombatState,
     Combatant,
@@ -17,8 +17,8 @@ from dnd2d.core.models import (
     GameData,
     NarrativeEvent,
 )
-from dnd2d.core.party import CampaignState
-from dnd2d.core.rules import CheckResult, skill_check
+from fenrigaard.core.party import CampaignState
+from fenrigaard.core.rules import CheckResult, skill_check
 
 
 @dataclass(frozen=True)

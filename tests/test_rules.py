@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from dnd2d.core.dice import RollMode
-from dnd2d.core.models import (
+from fenrigaard.core.dice import RollMode
+from fenrigaard.core.models import (
     Action,
     ActionType,
     CharacterClass,
@@ -24,7 +24,7 @@ from dnd2d.core.models import (
     Race,
     TargetSide,
 )
-from dnd2d.core.rules import (
+from fenrigaard.core.rules import (
     Ability,
     AbilityScores,
     CheckResult,
@@ -241,9 +241,9 @@ class TestCoreModels:
 
 
 def test_core_modules_do_not_import_pygame() -> None:
-    core_dir = Path(__file__).resolve().parents[1] / "src" / "dnd2d" / "core"
+    core_dir = Path(__file__).resolve().parents[1] / "src" / "fenrigaard" / "core"
     py_files = list(core_dir.glob("*.py"))
-    assert py_files, "Expected Python modules under src/dnd2d/core/"
+    assert py_files, "Expected Python modules under src/fenrigaard/core/"
 
     for py_file in py_files:
         tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))

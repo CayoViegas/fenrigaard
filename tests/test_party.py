@@ -7,12 +7,12 @@ from pathlib import Path
 
 import pytest
 
-from dnd2d.core.character_creation import build_player_character
-from dnd2d.core.combat import roll_encounter, start_combat
-from dnd2d.core.models import CombatOutcome, GameData
-from dnd2d.core.party import MAX_PARTY_SIZE, CampaignState, create_campaign
-from dnd2d.core.rules import AbilityScores
-from dnd2d.data_loader.loader import load_game_data
+from fenrigaard.core.character_creation import build_player_character
+from fenrigaard.core.combat import roll_encounter, start_combat
+from fenrigaard.core.models import CombatOutcome, GameData
+from fenrigaard.core.party import MAX_PARTY_SIZE, CampaignState, create_campaign
+from fenrigaard.core.rules import AbilityScores
+from fenrigaard.data_loader.loader import load_game_data
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 REAL_DATA_DIR = REPO_ROOT / "data"

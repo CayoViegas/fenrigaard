@@ -1,4 +1,4 @@
-"""Playable pygame-ce branching narrative event scene backed by `dnd2d.core.events`."""
+"""Playable pygame-ce branching narrative event scene backed by `fenrigaard.core.events`."""
 
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ from collections.abc import Callable
 
 import pygame
 
-from dnd2d.core.dice import RollMode
-from dnd2d.core.events import (
+from fenrigaard.core.dice import RollMode
+from fenrigaard.core.events import (
     ChoiceAvailability,
     EventResolution,
     JourneyState,
@@ -16,11 +16,11 @@ from dnd2d.core.events import (
     get_check_mode,
     resolve_choice,
 )
-from dnd2d.core.models import Combatant, EventCheck, EventChoice, GameData
-from dnd2d.core.party import CampaignState
-from dnd2d.ui.assets import AssetProvider
-from dnd2d.ui.dice_showcase import DiceShowcase
-from dnd2d.ui.scene_art import SceneArtProvider
+from fenrigaard.core.models import Combatant, EventCheck, EventChoice, GameData
+from fenrigaard.core.party import CampaignState
+from fenrigaard.ui.assets import AssetProvider
+from fenrigaard.ui.dice_showcase import DiceShowcase
+from fenrigaard.ui.scene_art import SceneArtProvider
 
 Color = tuple[int, int, int]
 
