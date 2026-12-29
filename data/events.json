@@ -1,0 +1,565 @@
+{
+  "journey_order": [
+    "tavern_rumors",
+    "forest_crossroads",
+    "wayside_shrine",
+    "cavern_gate"
+  ],
+  "events": [
+    {
+      "id": "tavern_rumors",
+      "title": "Hearthside Rumors",
+      "entry_node_id": "tavern_start",
+      "nodes": [
+        {
+          "id": "tavern_start",
+          "title": "The Gilded Tankard — Before Departure",
+          "speaker": "Innkeeper Martha",
+          "art_id": "tavern_hearth",
+          "text": "Before you shoulder your packs for the Whispering Forest, a mud-splattered merchant huddles by the fire while an old survey map lies pinned near the bar. 'Goblins took the old crossroads,' Martha whispers. 'Take a moment to gather your bearings before stepping into the pines.'",
+          "is_terminal": false,
+          "choices": [
+            {
+              "id": "press_merchant",
+              "label": "Question the trembling merchant about the ambush",
+              "description": "Coax out where the goblins hide along the forest road.",
+              "check": {
+                "ability": "CHA",
+                "dc": 12,
+                "advantage_classes": ["bard", "paladin"],
+                "success": {
+                  "next_node_id": "tavern_prepared",
+                  "outcome_text": "Over a warm mug, the merchant sketches the overturned cart and the exact thicket where the goblin lookout perches. You will not walk into that trap blind.",
+                  "effects": {
+                    "set_flags": ["knows_ambush_spot"]
+                  }
+                },
+                "failure": {
+                  "next_node_id": "tavern_prepared",
+                  "outcome_text": "The merchant flinches at your tone and mutters only that the forest is crawling with green-skinned raiders. Still, you know to keep your blades loose."
+                }
+              }
+            },
+            {
+              "id": "study_survey_map",
+              "label": "Study the faded forest survey map",
+              "description": "Trace the old shrine runes and forgotten side trails.",
+              "check": {
+                "ability": "INT",
+                "dc": 12,
+                "advantage_classes": ["wizard", "druid"],
+                "advantage_races": ["high_elf", "forest_gnome"],
+                "success": {
+                  "next_node_id": "tavern_prepared",
+                  "outcome_text": "Margin notes in silver ink decode the protective wards on the overgrown wayside shrine deeper in the woods. That knowledge will serve you well.",
+                  "effects": {
+                    "set_flags": ["knows_shrine_secret"]
+                  }
+                },
+                "failure": {
+                  "next_node_id": "tavern_prepared",
+                  "outcome_text": "Ale stains blur the finer script, leaving only the main road to the Cavern Gate legible."
+                }
+              }
+            },
+            {
+              "id": "work_the_room",
+              "label": "Work the common room for whispers and supplies",
+              "description": "A practiced ear gathers free intel and fortifies the party.",
+              "required_classes": ["bard", "rogue"],
+              "outcome": {
+                "next_node_id": "tavern_prepared",
+                "outcome_text": "A quick grin and a few quiet words earn both a detailed warning about the crossroads ambush and a flask of spiced tonic to bolster the whole party.",
+                "effects": {
+                  "hp_delta_party": 2,
+                  "set_flags": ["knows_ambush_spot"]
+                }
+              }
+            },
+            {
+              "id": "depart_immediately",
+              "label": "Shoulder packs and head straight for the forest road",
+              "description": "Leave the hearth behind without delay.",
+              "outcome": {
+                "next_node_id": null,
+                "outcome_text": "You push open the heavy oak door and step into the crisp mist of the Whispering Forest."
+              }
+            }
+          ]
+        },
+        {
+          "id": "tavern_prepared",
+          "title": "Ready for the Road",
+          "speaker": "Innkeeper Martha",
+          "art_id": "tavern_hearth",
+          "text": "Martha raises a lantern as you fasten your cloaks. 'May fortune walk beside you on the forest road. Bring back word of what stirs beneath the cavern.'",
+          "is_terminal": true,
+          "choices": []
+        }
+      ]
+    },
+    {
+      "id": "forest_crossroads",
+      "title": "Forest Crossroads Ambush",
+      "entry_node_id": "crossroads_start",
+      "nodes": [
+        {
+          "id": "crossroads_start",
+          "title": "The Overturned Cart",
+          "speaker": "Goblin Lookout",
+          "art_id": "forest_road",
+          "text": "Mist curls around a splintered merchant wagon blocking the crossroads. Yellow eyes glint behind the mossy boulders, and a shrill voice barks from the ridge: 'Drop your coin pouches, tall-folk, or feed the wolves!'",
+          "is_terminal": false,
+          "choices": [
+            {
+              "id": "scout_and_flank",
+              "label": "Scout the brush and slip past the ambush",
+              "description": "Spot the hidden sentries and outmaneuver the trap.",
+              "check": {
+                "ability": "WIS",
+                "dc": 12,
+                "advantage_flags": ["knows_ambush_spot"],
+                "advantage_classes": ["ranger", "rogue"],
+                "advantage_races": ["wood_elf"],
+                "success": {
+                  "next_node_id": "crossroads_cleared",
+                  "outcome_text": "Spotting every tripwire and lookout perch, your party glides through the mossy hollow undetected and leaves the ambushers arguing behind you.",
+                  "effects": {
+                    "set_flags": ["outflanked_ambush"]
+                  }
+                },
+                "failure": {
+                  "next_node_id": null,
+                  "outcome_text": "A dry branch snaps underfoot! Arrows whistle from the pines as the goblin ambush springs!",
+                  "trigger_combat_pool_id": "goblin_ambush",
+                  "on_victory_node_id": "crossroads_victory",
+                  "on_surrender_node_id": "crossroads_surrender"
+                }
+              }
+            },
+            {
+              "id": "parley_lookout",
+              "label": "Parley with the goblin lookout",
+              "description": "Offer safe passage in exchange for information on the cavern.",
+              "check": {
+                "ability": "CHA",
+                "dc": 13,
+                "advantage_classes": ["bard", "paladin"],
+                "success": {
+                  "next_node_id": "crossroads_parley",
+                  "outcome_text": "The lookout lowers its bow, impressed by your calm nerve. In exchange for leaving the road without bloodshed, it whispers the Cavern Gate watchword: 'Ash-fang.'",
+                  "effects": {
+                    "set_flags": ["spared_goblin_scout"]
+                  }
+                },
+                "failure": {
+                  "next_node_id": null,
+                  "outcome_text": "The goblin spits into the dirt and shrieks for its pack to attack!",
+                  "trigger_combat_pool_id": "goblin_ambush",
+                  "on_victory_node_id": "crossroads_victory",
+                  "on_surrender_node_id": "crossroads_surrender"
+                }
+              }
+            },
+            {
+              "id": "wilderness_bypass",
+              "label": "Follow a hidden game trail around the ambush",
+              "description": "Use woodland lore to bypass the trap completely.",
+              "required_classes": ["ranger", "druid"],
+              "outcome": {
+                "next_node_id": "crossroads_cleared",
+                "outcome_text": "Reading bent ferns and wind direction, you guide the party silently along an ancient deer track far from the goblins' sightlines.",
+                "effects": {
+                  "set_flags": ["forest_path_mastered"]
+                }
+              }
+            },
+            {
+              "id": "charge_ambush",
+              "label": "Draw weapons and charge the ambushers",
+              "description": "Meet the goblin warband head-on in steel and spell.",
+              "outcome": {
+                "next_node_id": null,
+                "outcome_text": "Steel rings out across the clearing as your party charges straight into the goblin ambush!",
+                "trigger_combat_pool_id": "goblin_ambush",
+                "on_victory_node_id": "crossroads_victory",
+                "on_surrender_node_id": "crossroads_surrender"
+              }
+            }
+          ]
+        },
+        {
+          "id": "crossroads_surrender",
+          "title": "A Surrendered Captive",
+          "speaker": "Wounded Goblin",
+          "art_id": "forest_road",
+          "text": "Bruised and clinging to a single thread of breath, the last goblin drops its notched scimitar and scrambles backward against the cart wheel. 'Mercy! Mercy, big-folk! Don't finish me — I know the gate word for the cavern!'",
+          "is_terminal": false,
+          "choices": [
+            {
+              "id": "intimidate_captive",
+              "label": "Demand the Cavern Gate password by force",
+              "description": "Loom over the trembling captive until it spills everything.",
+              "check": {
+                "ability": "STR",
+                "dc": 11,
+                "advantage_classes": ["barbarian", "fighter", "paladin"],
+                "advantage_races": ["half_orc", "dragonborn"],
+                "success": {
+                  "next_node_id": "crossroads_interrogated",
+                  "outcome_text": "The goblin squeals the watchword — 'Ash-fang!' — and points toward the rusted side-grate before scrambling into the undergrowth.",
+                  "effects": {
+                    "set_flags": ["captured_goblin_intel"]
+                  }
+                },
+                "failure": {
+                  "next_node_id": "crossroads_cleared",
+                  "outcome_text": "Panicked beyond words, the goblin bolts under the wagon and vanishes into the thorny ravine before you can catch it."
+                }
+              }
+            },
+            {
+              "id": "bargain_captive",
+              "label": "Promise mercy in exchange for the watchword",
+              "description": "Keep your voice steady and trade its life for reliable intel.",
+              "check": {
+                "ability": "CHA",
+                "dc": 11,
+                "advantage_classes": ["bard", "cleric"],
+                "success": {
+                  "next_node_id": "crossroads_interrogated",
+                  "outcome_text": "Tears of relief fill the goblin's eyes. It shares the gate password 'Ash-fang' and promises to tell its cousins to leave you be.",
+                  "effects": {
+                    "set_flags": ["captured_goblin_intel", "spared_goblin_scout"]
+                  }
+                },
+                "failure": {
+                  "next_node_id": "crossroads_cleared",
+                  "outcome_text": "Distrustful of your promise, the goblin tosses dirt in the air and dashes away into the ferns."
+                }
+              }
+            },
+            {
+              "id": "spare_and_release",
+              "label": "Tend its graze and send it running",
+              "description": "Show mercy without forcing an interrogation.",
+              "outcome": {
+                "next_node_id": "crossroads_parley",
+                "outcome_text": "Astonished by your mercy, the goblin mutters 'Ash-fang... tell the gatekeepers...' and scurries safely into the twilight pines.",
+                "effects": {
+                  "set_flags": ["spared_goblin_scout"]
+                }
+              }
+            },
+            {
+              "id": "leave_captive",
+              "label": "Leave the goblin behind and press onward",
+              "description": "Move deeper into the Whispering Forest without delay.",
+              "outcome": {
+                "next_node_id": "crossroads_cleared",
+                "outcome_text": "You sheathe your weapons and leave the shaken goblin clutching its ribs beside the broken wagon."
+              }
+            }
+          ]
+        },
+        {
+          "id": "crossroads_interrogated",
+          "title": "Valuable Intelligence",
+          "speaker": null,
+          "art_id": "forest_road",
+          "text": "Armed with the warband's watchword, your party leaves the crossroads behind and follows the lantern-marked trail deeper beneath the pines.",
+          "is_terminal": true,
+          "choices": []
+        },
+        {
+          "id": "crossroads_parley",
+          "title": "An Unlikely Truce",
+          "speaker": null,
+          "art_id": "forest_road",
+          "text": "The forest grows quiet once more. With the goblin scout's word in mind, you continue north toward the ancient wayside shrine.",
+          "is_terminal": true,
+          "choices": []
+        },
+        {
+          "id": "crossroads_victory",
+          "title": "Ambush Broken",
+          "speaker": null,
+          "art_id": "forest_road",
+          "text": "Silence settles over the shattered cart. Catching your breath, you recover your footing and march onward into the deeper woods.",
+          "is_terminal": true,
+          "choices": []
+        },
+        {
+          "id": "crossroads_cleared",
+          "title": "Road Ahead",
+          "speaker": null,
+          "art_id": "forest_road",
+          "text": "The crossroads fades behind the mist as the mossy stones of an ancient wayside shrine come into view.",
+          "is_terminal": true,
+          "choices": []
+        }
+      ]
+    },
+    {
+      "id": "wayside_shrine",
+      "title": "Overgrown Wayside Shrine",
+      "entry_node_id": "shrine_start",
+      "nodes": [
+        {
+          "id": "shrine_start",
+          "title": "The Moss-Covered Altar",
+          "speaker": null,
+          "art_id": "forest_shrine",
+          "text": "Moonlight pierces the canopy onto a weathered stone shrine wrapped in ivy. Faint blue runes pulse along the altar rim, while a glinting tripwire coils around a silver offering bowl.",
+          "is_terminal": false,
+          "choices": [
+            {
+              "id": "decipher_runes",
+              "label": "Decipher and attune the ancient ward runes",
+              "description": "Invoke the shrine's restorative magic without triggering its ward.",
+              "check": {
+                "ability": "INT",
+                "dc": 13,
+                "advantage_flags": ["knows_shrine_secret"],
+                "advantage_classes": ["wizard", "warlock"],
+                "advantage_races": ["high_elf", "forest_gnome", "rock_gnome"],
+                "success": {
+                  "next_node_id": "shrine_blessed",
+                  "outcome_text": "You trace the cadence in the proper order. Warm azure light washes over your companions, knitting bruises and steadying every heartbeat.",
+                  "effects": {
+                    "hp_delta_party": 3,
+                    "set_flags": ["shrine_blessing"]
+                  }
+                },
+                "critical_success": {
+                  "next_node_id": "shrine_blessed",
+                  "outcome_text": "The runes sing in crystalline harmony! Radiant vitality surges through the entire party.",
+                  "effects": {
+                    "hp_delta_party": 5,
+                    "set_flags": ["shrine_blessing"]
+                  }
+                },
+                "failure": {
+                  "next_node_id": "shrine_zapped",
+                  "outcome_text": "A misaligned sigil snaps back with an arc of pale lightning! You recoil with singed fingers as the ward dims.",
+                  "effects": {
+                    "hp_delta_actor": -3
+                  }
+                }
+              }
+            },
+            {
+              "id": "disarm_snare",
+              "label": "Disarm the wire snare around the offering bowl",
+              "description": "Carefully unhook the trap to recover the healing draughts inside.",
+              "check": {
+                "ability": "DEX",
+                "dc": 13,
+                "advantage_classes": ["rogue", "monk"],
+                "advantage_races": ["lightfoot_halfling"],
+                "success": {
+                  "next_node_id": "shrine_blessed",
+                  "outcome_text": "With a crisp click, the tension pin slides free. Inside the bowl rest fresh herbal vials that restore the party's strength.",
+                  "effects": {
+                    "hp_delta_party": 2,
+                    "set_flags": ["shrine_offering_claimed"]
+                  }
+                },
+                "failure": {
+                  "next_node_id": "shrine_zapped",
+                  "outcome_text": "The spring snaps shut across your wrist, grazing you with a barbed needle before clattering harmlessly into the moss.",
+                  "effects": {
+                    "hp_delta_actor": -3
+                  }
+                }
+              }
+            },
+            {
+              "id": "consecrated_prayer",
+              "label": "Offer a consecrated prayer at the altar",
+              "description": "Channel divine devotion to awaken the shrine's sanctuary grace.",
+              "required_classes": ["cleric", "paladin"],
+              "outcome": {
+                "next_node_id": "shrine_blessed",
+                "outcome_text": "Your sacred words quiet the restless wards. Gentle golden radiance envelops the party, mending wounds and blessing your march to the cavern.",
+                "effects": {
+                  "hp_delta_party": 4,
+                  "set_flags": ["shrine_blessing"]
+                }
+              }
+            },
+            {
+              "id": "skirt_shrine",
+              "label": "Bow respectfully and pass without touching the altar",
+              "description": "Keep your hands clear of unknown magic and move on.",
+              "outcome": {
+                "next_node_id": "shrine_bypassed",
+                "outcome_text": "You leave the ancient stones undisturbed and follow the rising rocky slope toward the Cavern Gate."
+              }
+            }
+          ]
+        },
+        {
+          "id": "shrine_blessed",
+          "title": "Sanctuary Grace",
+          "speaker": null,
+          "art_id": "forest_shrine",
+          "text": "Renewed by the shrine's quiet magic, your party climbs the granite ridge where torchlight flickers before a yawning stone archway.",
+          "is_terminal": true,
+          "choices": []
+        },
+        {
+          "id": "shrine_zapped",
+          "title": "Stung by the Ward",
+          "speaker": null,
+          "art_id": "forest_shrine",
+          "text": "Nursing the sting of the ancient trap, you leave the glade behind and press onward toward the looming cliffs ahead.",
+          "is_terminal": true,
+          "choices": []
+        },
+        {
+          "id": "shrine_bypassed",
+          "title": "Onward to the Cliffs",
+          "speaker": null,
+          "art_id": "forest_shrine",
+          "text": "The whisper of wind through the pines gives way to the echo of distant drums from the cavern ahead.",
+          "is_terminal": true,
+          "choices": []
+        }
+      ]
+    },
+    {
+      "id": "cavern_gate",
+      "title": "The Cavern Gate",
+      "entry_node_id": "gate_start",
+      "nodes": [
+        {
+          "id": "gate_start",
+          "title": "Threshold of the Deep",
+          "speaker": "Raider Gatekeeper",
+          "art_id": "cavern_gate",
+          "text": "Iron braziers hiss on either side of a jagged stone tunnel carved into the mountainside. Armed raiders lean on notched axes beside the heavy portcullis, while a rusted drainage grate sits half-hidden in the shadow of the cliff.",
+          "is_terminal": false,
+          "choices": [
+            {
+              "id": "use_scout_password",
+              "label": "Give the spared goblin scout's watchword ('Ash-fang')",
+              "description": "Invoke the watchword earned on the forest road to pass unmolested.",
+              "required_flags": ["spared_goblin_scout"],
+              "outcome": {
+                "next_node_id": "gate_entered_peaceful",
+                "outcome_text": "The gatekeeper grunts in recognition as you speak 'Ash-fang' and name the crossroads scout. With a screech of iron chains, the portcullis rises and lets your party slip straight into the cavern!",
+                "effects": {
+                  "set_flags": ["cavern_entered_stealth"]
+                }
+              }
+            },
+            {
+              "id": "use_captive_password",
+              "label": "Bark the watchword extracted from the captive ('Ash-fang')",
+              "description": "Use the interrogated goblin's intelligence to bluff past the gate.",
+              "required_flags": ["captured_goblin_intel"],
+              "forbidden_flags": ["spared_goblin_scout"],
+              "outcome": {
+                "next_node_id": "gate_entered_peaceful",
+                "outcome_text": "At the sharp bark of 'Ash-fang', the raiders exchange a puzzled glance and haul the gate open. Your party strides past the braziers without spilling a drop of blood.",
+                "effects": {
+                  "set_flags": ["cavern_entered_stealth"]
+                }
+              }
+            },
+            {
+              "id": "force_side_grate",
+              "label": "Pry open the rusted drainage grate along the cliff",
+              "description": "Use raw strength to bend the bars and slip inside unseen.",
+              "check": {
+                "ability": "STR",
+                "dc": 14,
+                "advantage_classes": ["barbarian", "fighter"],
+                "advantage_races": ["half_orc", "dragonborn", "mountain_dwarf"],
+                "success": {
+                  "next_node_id": "gate_entered_grate",
+                  "outcome_text": "With a groan of corroded iron, the bars yield just wide enough for your party to squeeze into a dry side tunnel bypassing the guards completely.",
+                  "effects": {
+                    "set_flags": ["cavern_entered_stealth"]
+                  }
+                },
+                "failure": {
+                  "next_node_id": null,
+                  "outcome_text": "The iron bar snaps with a loud metallic clang — scraping your hands and alerting the entire gate watch!",
+                  "effects": {
+                    "hp_delta_actor": -2
+                  },
+                  "trigger_combat_pool_id": "raider_warband",
+                  "on_victory_node_id": "gate_entered_victory"
+                }
+              }
+            },
+            {
+              "id": "bluff_gatekeepers",
+              "label": "Bluff the guards as a relief patrol from the road",
+              "description": "Walk into the torchlight with supreme confidence.",
+              "check": {
+                "ability": "CHA",
+                "dc": 14,
+                "advantage_classes": ["bard", "sorcerer", "warlock"],
+                "advantage_flags": ["shrine_blessing"],
+                "success": {
+                  "next_node_id": "gate_entered_peaceful",
+                  "outcome_text": "Your commanding tone leaves the drowsy raiders scrambling to look busy. They wave you right past the braziers into the cavern's mouth.",
+                  "effects": {
+                    "set_flags": ["cavern_entered_bluff"]
+                  }
+                },
+                "failure": {
+                  "next_node_id": null,
+                  "outcome_text": "The orc sergeant narrows his eyes and bellows an alarm — weapons flash in the brazier light!",
+                  "trigger_combat_pool_id": "raider_warband",
+                  "on_victory_node_id": "gate_entered_victory"
+                }
+              }
+            },
+            {
+              "id": "storm_the_gate",
+              "label": "Sound the charge and storm the Cavern Gate",
+              "description": "Cut through the raider warband guarding the tunnel.",
+              "outcome": {
+                "next_node_id": null,
+                "outcome_text": "Battle cries echo off the stone cliff as your party rushes the blazing braziers!",
+                "trigger_combat_pool_id": "raider_warband",
+                "on_victory_node_id": "gate_entered_victory"
+              }
+            }
+          ]
+        },
+        {
+          "id": "gate_entered_peaceful",
+          "title": "Cavern Gate Reached",
+          "speaker": null,
+          "art_id": "cavern_gate",
+          "text": "The cold air of the deep tunnels greets your faces as the flickering braziers fall behind you. You have crossed the Whispering Forest and claimed the threshold of the cavern!",
+          "is_terminal": true,
+          "choices": []
+        },
+        {
+          "id": "gate_entered_grate",
+          "title": "Cavern Gate Reached",
+          "speaker": null,
+          "art_id": "cavern_gate",
+          "text": "Emerging from the narrow drainage passage behind the guard post, you stand unseen at the threshold of the deep cavern.",
+          "is_terminal": true,
+          "choices": []
+        },
+        {
+          "id": "gate_entered_victory",
+          "title": "Cavern Gate Reached",
+          "speaker": null,
+          "art_id": "cavern_gate",
+          "text": "With the raider warband broken before the iron portcullis, the dark archway stands open before your victorious party.",
+          "is_terminal": true,
+          "choices": []
+        }
+      ]
+    }
+  ]
+}

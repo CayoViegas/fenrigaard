@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 from dnd2d.core.character_creation import build_companion_combatant
 from dnd2d.core.models import Combatant, CombatOutcome, CombatState, GameData
@@ -19,6 +19,7 @@ class CampaignState:
     tavern_companions: list[Combatant]
     victories: int = 0
     defeats: int = 0
+    story_flags: set[str] = field(default_factory=set)
 
     def can_embark(self) -> bool:
         """Return True only when the active party is full (`MAX_PARTY_SIZE`)."""

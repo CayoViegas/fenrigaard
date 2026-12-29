@@ -45,7 +45,16 @@ class TestCampaignCreationAndTavernRoster:
         assert len({c.class_id for c in campaign.tavern_companions}) == 11
         assert campaign.victories == 0
         assert campaign.defeats == 0
+        assert campaign.story_flags == set()
         assert campaign.can_embark() is False
+
+    def test_story_flags_are_isolated_per_campaign(self, game_data: GameData) -> None:
+        c1 = _make_campaign(game_data, class_id="fighter")
+        c2 = _make_campaign(game_data, class_id="wizard")
+
+        c1.story_flags.add("knows_ambush_spot")
+        assert "knows_ambush_spot" in c1.story_flags
+        assert "knows_ambush_spot" not in c2.story_flags
 
 
 class TestRecruitDismissAndFullPartyGate:

@@ -24,7 +24,8 @@
         "weight": 2
       }
     ],
-    "description": "Skirmishers and hungry vermin springing from the roadside brush."
+    "description": "Skirmishers and hungry vermin springing from the roadside brush.",
+    "surrender_enemy_id": "goblin"
   },
   {
     "id": "crypt_patrol",

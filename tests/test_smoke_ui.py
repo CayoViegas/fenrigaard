@@ -13,6 +13,8 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 import pygame
 import pytest
 
+from dnd2d.core.combat import build_starter_party, perform_action, start_combat
+from dnd2d.core.events import JourneyState
 from dnd2d.core.models import CombatOutcome, Combatant, CombatState
 from dnd2d.core.party import MAX_PARTY_SIZE, create_campaign
 from dnd2d.core.rules import Ability
@@ -21,6 +23,8 @@ from dnd2d.ui.app import GameApp, resolve_project_root
 from dnd2d.ui.assets import AssetProvider
 from dnd2d.ui.char_creation_scene import CharCreationScene
 from dnd2d.ui.combat_scene import CombatScene
+from dnd2d.ui.event_scene import EventScene
+from dnd2d.ui.scene_art import SceneArtProvider
 from dnd2d.ui.tavern_scene import TavernScene
 
 PROJECT_ROOT = resolve_project_root()
@@ -513,6 +517,305 @@ def test_end_to_end_char_creation_tavern_and_combat_flow(
     assert all(member.hp >= 1 for member in campaign.active_party)
     tavern.render(headless_display)
     assert new_hero_count == 0
+
+
+def test_scene_art_provider_renders_all_scenes_fallback_and_disk_png(
+    headless_display: pygame.Surface,
+    tmp_path: Path,
+) -> None:
+    provider = SceneArtProvider(PROJECT_ROOT / "assets")
+    banner_rect = pygame.Rect(0, 0, 640, 180)
+    rendered_blobs: set[bytes] = set()
+
+    for art_id in ("tavern_hearth", "forest_road", "forest_shrine", "cavern_gate", "unknown_ruin"):
+        headless_display.fill((0, 0, 0))
+        provider.render_scene(headless_display, art_id, banner_rect, elapsed=0.0)
+        provider.render_scene(headless_display, art_id, banner_rect, elapsed=1.25)
+        sub = headless_display.subsurface(banner_rect).copy()
+        rendered_blobs.add(pygame.image.tobytes(sub, "RGBA"))
+
+    # All 5 scene backdrops produce visually distinct illustrations
+    assert len(rendered_blobs) == 5
+
+    # Subtle backdrop mode renders cleanly
+    provider.render_scene(headless_display, "tavern_hearth", banner_rect, elapsed=0.5, subtle=True)
+
+    # Disk PNG override is loaded and scaled when present
+    scenes_dir = tmp_path / "scenes"
+    scenes_dir.mkdir(parents=True)
+    custom = pygame.Surface((64, 32), pygame.SRCALPHA)
+    custom.fill((21, 142, 210, 255))
+    pygame.image.save(custom, str(scenes_dir / "custom_banner.png"))
+
+    disk_provider = SceneArtProvider(tmp_path)
+    headless_display.fill((0, 0, 0))
+    disk_provider.render_scene(headless_display, "custom_banner", banner_rect, elapsed=0.0)
+    pixel = headless_display.get_at((120, 60))
+    assert (pixel.r, pixel.g, pixel.b) == (21, 142, 210)
+
+
+def test_event_scene_direct_choice_skill_check_surrender_routing_and_journey_completion(
+    headless_display: pygame.Surface,
+) -> None:
+    data = load_game_data(DATA_DIR)
+    assets = AssetProvider(PROJECT_ROOT / "assets")
+    scene_art = SceneArtProvider(PROJECT_ROOT / "assets")
+
+    party = build_starter_party(data)
+    campaign = create_campaign(party[0], data)
+    for _ in range(3):
+        campaign.recruit_companion(campaign.tavern_companions[0].id)
+    assert campaign.can_embark()
+
+    journey = JourneyState.start_journey(data)
+    triggered_pools: list[str] = []
+    returned_to_tavern: list[bool] = []
+
+    event_scene = EventScene(
+        journey,
+        campaign,
+        data,
+        assets,
+        scene_art,
+        on_trigger_combat=triggered_pools.append,
+        on_return_to_tavern=lambda: returned_to_tavern.append(True),
+        rng=random.Random(17),
+        screen_size=headless_display.get_size(),
+        roll_duration=0.2,
+    )
+    event_scene.render(headless_display)
+
+    # Select second party member as roller via click
+    second_member_id = campaign.active_party[1].id
+    event_scene.handle_event(
+        pygame.event.Event(
+            pygame.MOUSEBUTTONDOWN,
+            {"button": 1, "pos": event_scene.party_card_rects[second_member_id].center},
+        )
+    )
+    assert event_scene.selected_actor_id == second_member_id
+
+    # Stage 1: Trigger a skill-check choice ('press_merchant') -> BG3 dice showcase
+    press_rect = event_scene.choice_button_rects["press_merchant"]
+    event_scene.handle_event(
+        pygame.event.Event(pygame.MOUSEBUTTONDOWN, {"button": 1, "pos": press_rect.center})
+    )
+    assert event_scene.dice_showcase.is_active
+    assert event_scene.dice_showcase.is_rolling_phase
+    event_scene.update(0.05)
+    event_scene.render(headless_display)
+
+    # Click during rolling snaps to result; showcase holds until Continue is clicked
+    event_scene.handle_event(
+        pygame.event.Event(pygame.MOUSEBUTTONDOWN, {"button": 1, "pos": (640, 360)})
+    )
+    assert event_scene.dice_showcase.is_active
+    assert event_scene.dice_showcase.is_waiting_continue
+    event_scene.render(headless_display)
+
+    for _ in range(10):
+        event_scene.update(0.1)
+    assert event_scene.dice_showcase.is_active
+
+    # Click Continue button -> advances to terminal node 'tavern_prepared'
+    continue_rect = event_scene.dice_showcase.continue_button_rect
+    assert continue_rect.width > 0
+    event_scene.handle_event(
+        pygame.event.Event(pygame.MOUSEBUTTONDOWN, {"button": 1, "pos": continue_rect.center})
+    )
+    assert not event_scene.dice_showcase.is_active
+    assert journey.current_node_id == "tavern_prepared"
+    event_scene.render(headless_display)
+
+    # Click Continue Journey on terminal node -> advances to Stage 2 ('forest_crossroads')
+    assert event_scene.continue_stage_button_rect.width > 0
+    event_scene.handle_event(
+        pygame.event.Event(
+            pygame.MOUSEBUTTONDOWN,
+            {"button": 1, "pos": event_scene.continue_stage_button_rect.center},
+        )
+    )
+    assert journey.stage_index == 1
+    assert journey.current_node_id == "crossroads_start"
+    event_scene.render(headless_display)
+
+    # Stage 2: Trigger combat directly via 'charge_ambush'
+    charge_rect = event_scene.choice_button_rects["charge_ambush"]
+    event_scene.handle_event(
+        pygame.event.Event(pygame.MOUSEBUTTONDOWN, {"button": 1, "pos": charge_rect.center})
+    )
+    assert triggered_pools == ["goblin_ambush"]
+    assert journey.pending_surrender_node_id == "crossroads_surrender"
+
+    # Launch CombatScene with goblin_ambush pool and verify surrender wiring + visuals
+    combat_scene = CombatScene(
+        data,
+        assets,
+        rng=random.Random(5),
+        screen_size=headless_display.get_size(),
+        party=campaign.prepare_combat_party(),
+        encounter_pool_id="goblin_ambush",
+        return_button_label="Continue Journey",
+        on_return_to_tavern=lambda _state: None,
+    )
+    assert combat_scene.state.surrender_enemy_id == "goblin"
+    combat_scene.render(headless_display)
+
+    # Construct a deterministic last-standing goblin surrender in CombatScene to verify UI
+    goblin_template = data.enemies["goblin"]
+    solo_goblin = Combatant(
+        id="enemy_1",
+        name="Goblin",
+        team="enemy",
+        sprite_id=goblin_template.sprite_id,
+        max_hp=goblin_template.max_hp,
+        hp=1,
+        ac=goblin_template.ac,
+        abilities=goblin_template.abilities,
+        action_ids=goblin_template.action_ids,
+        attack_bonus=goblin_template.attack_bonus,
+        template_id="goblin",
+    )
+    surrender_party = build_starter_party(data)
+    combat_scene.state = start_combat(
+        surrender_party,
+        [solo_goblin],
+        data,
+        random.Random(1),
+        surrender_enemy_id="goblin",
+    )
+    # Force wizard's auto-hit Magic Missile to trigger guaranteed last-standing surrender
+    wizard_id = next(c.id for c in surrender_party if c.class_id == "wizard")
+    combat_scene.state.current_turn_index = combat_scene.state.turn_order.index(wizard_id)
+    events = perform_action(combat_scene.state, "magic_missile", "enemy_1", data, random.Random(1))
+    assert combat_scene.state.surrendered_enemy_id == "enemy_1"
+    assert combat_scene.state.outcome is CombatOutcome.VICTORY
+    assert any(ev.event_type == "enemy_surrender" for ev in events)
+
+    combat_scene.dice_showcase.start(
+        events,
+        actor_name="Lyra",
+        target_name="Goblin",
+        action_name="Magic Missile",
+        target_ac=solo_goblin.ac,
+    )
+    combat_scene.dice_showcase.advance()
+    combat_scene.render(headless_display)
+    combat_scene.dice_showcase.advance()
+    combat_scene.render(headless_display)
+
+    # Route surrendered combat victory back into JourneyState -> interrogation node!
+    journey.resolve_combat_return(combat_scene.state, data)
+    assert journey.current_node_id == "crossroads_surrender"
+    event_scene.render(headless_display)
+
+    # Choose direct mercy choice -> sets 'spared_goblin_scout' flag
+    spare_rect = event_scene.choice_button_rects["spare_and_release"]
+    event_scene.handle_event(
+        pygame.event.Event(pygame.MOUSEBUTTONDOWN, {"button": 1, "pos": spare_rect.center})
+    )
+    assert "spared_goblin_scout" in campaign.story_flags
+    assert journey.current_node_id == "crossroads_parley"
+    event_scene.render(headless_display)
+
+    # Advance to Stage 3 ('wayside_shrine') via Space key
+    event_scene.handle_event(pygame.event.Event(pygame.KEYDOWN, {"key": pygame.K_SPACE}))
+    assert journey.stage_index == 2
+    assert journey.current_node_id == "shrine_start"
+    event_scene.render(headless_display)
+
+    # Stage 3: Skirt shrine -> advance to Stage 4 ('cavern_gate')
+    skirt_rect = event_scene.choice_button_rects["skirt_shrine"]
+    event_scene.handle_event(
+        pygame.event.Event(pygame.MOUSEBUTTONDOWN, {"button": 1, "pos": skirt_rect.center})
+    )
+    event_scene.handle_event(pygame.event.Event(pygame.KEYDOWN, {"key": pygame.K_SPACE}))
+    assert journey.stage_index == 3
+    assert journey.current_node_id == "gate_start"
+    event_scene.render(headless_display)
+
+    # Stage 4: Watchword choice unlocked by 'spared_goblin_scout' flag!
+    assert "use_scout_password" in event_scene.choice_button_rects
+    pw_rect = event_scene.choice_button_rects["use_scout_password"]
+    event_scene.handle_event(
+        pygame.event.Event(pygame.MOUSEBUTTONDOWN, {"button": 1, "pos": pw_rect.center})
+    )
+    assert journey.current_node_id == "gate_entered_peaceful"
+    event_scene.render(headless_display)
+
+    # Complete Journey -> Cavern Gate Reached! summary overlay -> Return to Tavern
+    event_scene.handle_event(pygame.event.Event(pygame.KEYDOWN, {"key": pygame.K_SPACE}))
+    assert journey.is_complete
+    event_scene.render(headless_display)
+    assert event_scene.summary_return_button_rect.width > 0
+
+    event_scene.handle_event(
+        pygame.event.Event(
+            pygame.MOUSEBUTTONDOWN,
+            {"button": 1, "pos": event_scene.summary_return_button_rect.center},
+        )
+    )
+    assert returned_to_tavern == [True]
+
+
+def test_game_app_journey_and_tavern_routing_smoke(
+    headless_display: pygame.Surface,
+) -> None:
+    app = GameApp(
+        data_dir=DATA_DIR,
+        assets_dir=PROJECT_ROOT / "assets",
+        window_size=headless_display.get_size(),
+        rng=random.Random(11),
+    )
+    app.game_data = load_game_data(DATA_DIR)
+    app.assets = AssetProvider(PROJECT_ROOT / "assets")
+    app.scene_art = SceneArtProvider(PROJECT_ROOT / "assets")
+    app._open_char_creation()
+    assert isinstance(app.active_scene, CharCreationScene)
+
+    # Create hero -> TavernScene with both Embark on Journey and Quick Skirmish
+    party = build_starter_party(app.game_data)
+    app._on_character_created(party[0])
+    assert isinstance(app.active_scene, TavernScene)
+    assert app.campaign is not None
+    tavern = app.active_scene
+    tavern.render(headless_display)
+    assert tavern.quick_skirmish_button_rect.width > 0
+
+    # Fill party to 4/4 and launch Journey -> EventScene
+    for _ in range(3):
+        app.campaign.recruit_companion(app.campaign.tavern_companions[0].id)
+    tavern.render(headless_display)
+    tavern.handle_event(
+        pygame.event.Event(
+            pygame.MOUSEBUTTONDOWN,
+            {"button": 1, "pos": tavern.embark_button_rect.center},
+        )
+    )
+    assert isinstance(app.active_scene, EventScene)
+    app.active_scene.render(headless_display)
+
+    # Trigger combat from EventScene -> CombatScene with Continue Journey label
+    app._on_event_trigger_combat("goblin_ambush")
+    assert isinstance(app.active_scene, CombatScene)
+    assert app.active_scene.return_button_label == "Continue Journey"
+    assert app.active_scene.state.surrender_enemy_id == "goblin"
+
+    # Defeat returns safely to TavernScene
+    app.active_scene.state.outcome = CombatOutcome.DEFEAT
+    app._on_journey_combat_return(app.active_scene.state)
+    assert isinstance(app.active_scene, TavernScene)
+
+    # Quick Skirmish button launches CombatScene with Return to Tavern label
+    app.active_scene.render(headless_display)
+    app.active_scene.handle_event(
+        pygame.event.Event(
+            pygame.MOUSEBUTTONDOWN,
+            {"button": 1, "pos": app.active_scene.quick_skirmish_button_rect.center},
+        )
+    )
+    assert isinstance(app.active_scene, CombatScene)
+    assert app.active_scene.return_button_label == "Return to Tavern"
 
 
 def test_game_app_headless_loop_smoke() -> None:

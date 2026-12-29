@@ -85,6 +85,8 @@ class CombatScene:
         impact_delay: float = 0.22,
         party: list[Combatant] | None = None,
         on_return_to_tavern: Callable[[CombatState], None] | None = None,
+        encounter_pool_id: str | None = None,
+        return_button_label: str = "Return to Tavern",
     ) -> None:
         self.data = data
         self.assets = assets
@@ -92,6 +94,8 @@ class CombatScene:
         self.screen_size = screen_size
         self.enemy_turn_delay = max(0.05, enemy_turn_delay)
         self.on_return_to_tavern = on_return_to_tavern
+        self.encounter_pool_id = encounter_pool_id
+        self.return_button_label = return_button_label
         self._party_template: list[Combatant] | None = (
             [replace(member, temp_ac_bonus=0) for member in party]
             if party is not None
@@ -150,8 +154,20 @@ class CombatScene:
             ]
         else:
             active_party = build_starter_party(self.data)
-        enemies = roll_encounter(self.data, self.rng, pool_id=pool_id)
-        self.state = start_combat(active_party, enemies, self.data, self.rng)
+        effective_pool_id = pool_id if pool_id is not None else self.encounter_pool_id
+        enemies = roll_encounter(self.data, self.rng, pool_id=effective_pool_id)
+        surrender_enemy_id = (
+            self.data.encounters[effective_pool_id].surrender_enemy_id
+            if effective_pool_id is not None and effective_pool_id in self.data.encounters
+            else None
+        )
+        self.state = start_combat(
+            active_party,
+            enemies,
+            self.data,
+            self.rng,
+            surrender_enemy_id=surrender_enemy_id,
+        )
         self.enemy_turn_timer = 0.0
         self.log_scroll_offset = 0
         self._flash_timers.clear()
@@ -429,6 +445,11 @@ class CombatScene:
                 self.popups.append(
                     FloatingPopup("DEFEATED!", _RED, cx, cy + 20, duration=2.2)
                 )
+            elif ev.event_type == "enemy_surrender":
+                self._flash_timers[ev.target_id] = (_FLASH_DURATION, _GOLD)
+                self.popups.append(
+                    FloatingPopup("SURRENDERED!", _GOLD, cx, cy + 20, duration=2.4)
+                )
 
     def _sync_default_selection(self) -> None:
         if self.is_player_turn and self.active_combatant.action_ids:
@@ -700,6 +721,8 @@ class CombatScene:
         tag_y = rect.y + 32
         if not disp_alive:
             self._draw_badge(surface, "DEFEATED", (92, 34, 38), _RED, tag_x, tag_y)
+        elif self._impact_resolved and combatant.id == self.state.surrendered_enemy_id:
+            self._draw_badge(surface, "SURRENDERED", (86, 70, 26), _GOLD, tag_x, tag_y)
         else:
             if is_showcase_actor:
                 tag_x = self._draw_badge(surface, "ACTING", (86, 70, 26), _GOLD, tag_x, tag_y) + 6
@@ -942,11 +965,12 @@ class CombatScene:
         is_victory = self.state.outcome is CombatOutcome.VICTORY
         accent = _GOLD if is_victory else _RED
         title_text = "VICTORY!" if is_victory else "DEFEAT"
-        subtitle_text = (
-            "All enemies have been vanquished."
-            if is_victory
-            else "Your party has fallen in battle."
-        )
+        if is_victory and self.state.surrendered_enemy_id is not None:
+            subtitle_text = "An enemy surrendered! Continue to question them."
+        elif is_victory:
+            subtitle_text = "All enemies have been vanquished."
+        else:
+            subtitle_text = "Your party has fallen in battle."
 
         pygame.draw.rect(surface, (28, 33, 46), banner_rect, border_radius=14)
         pygame.draw.rect(surface, accent, banner_rect, width=3, border_radius=14)
@@ -962,7 +986,7 @@ class CombatScene:
             tavern_bg = (58, 134, 84) if tavern_hover else (44, 106, 68)
             pygame.draw.rect(surface, tavern_bg, tavern_rect, border_radius=8)
             pygame.draw.rect(surface, _GOLD, tavern_rect, width=2, border_radius=8)
-            tavern_label = self._font_heading.render("Return to Tavern", True, _TEXT_PRIMARY)
+            tavern_label = self._font_heading.render(self.return_button_label, True, _TEXT_PRIMARY)
             surface.blit(
                 tavern_label,
                 (
@@ -1008,6 +1032,8 @@ class CombatScene:
             return _CYAN
         if event.event_type == "defeated":
             return _RED
+        if event.event_type == "enemy_surrender":
+            return _GOLD
         if event.event_type == "combat_end":
             return _GOLD if self.state.outcome is CombatOutcome.VICTORY else _RED
         return (176, 186, 212)

@@ -7,8 +7,9 @@ from dataclasses import dataclass
 
 import pygame
 
-from dnd2d.core.dice import RollResult
+from dnd2d.core.dice import RollMode, RollResult
 from dnd2d.core.models import CombatEvent
+from dnd2d.core.rules import CheckResult
 
 Color = tuple[int, int, int]
 
@@ -100,6 +101,11 @@ class ShowcaseEntry:
     heal_roll: RollResult | None
     amount: int
     target_defeated: bool
+    target_surrendered: bool = False
+    check_result: CheckResult | None = None
+    roll_mode: RollMode = RollMode.NORMAL
+    outcome_title: str = ""
+    outcome_detail: str = ""
 
 
 class DiceShowcase:
@@ -165,11 +171,14 @@ class DiceShowcase:
         """Populate and start the showcase from `perform_action` events."""
         primary: CombatEvent | None = None
         target_defeated = False
+        target_surrendered = False
         for ev in events:
             if ev.event_type in ("attack_hit", "attack_crit", "attack_miss", "heal", "defend"):
                 primary = ev
             elif ev.event_type == "defeated":
                 target_defeated = True
+            elif ev.event_type == "enemy_surrender":
+                target_surrendered = True
 
         if primary is None:
             self.clear()
@@ -188,6 +197,39 @@ class DiceShowcase:
             heal_roll=primary.heal_roll,
             amount=primary.amount,
             target_defeated=target_defeated,
+            target_surrendered=target_surrendered,
+        )
+        self.elapsed = 0.0
+
+    def start_skill_check(
+        self,
+        check_result: CheckResult,
+        *,
+        actor_name: str,
+        choice_label: str,
+        mode: RollMode = RollMode.NORMAL,
+        outcome_title: str = "",
+        outcome_detail: str = "",
+    ) -> None:
+        """Populate and start the BG3-style d20 showcase for a narrative skill check."""
+        self.entry = ShowcaseEntry(
+            actor_id=None,
+            target_id=None,
+            actor_name=actor_name,
+            target_name=choice_label,
+            action_name=f"{check_result.ability.value} Check (DC {check_result.dc})",
+            event_type="skill_check",
+            target_ac=None,
+            attack_roll=check_result.roll_result,
+            damage_roll=None,
+            heal_roll=None,
+            amount=check_result.total,
+            target_defeated=False,
+            target_surrendered=False,
+            check_result=check_result,
+            roll_mode=mode,
+            outcome_title=outcome_title,
+            outcome_detail=outcome_detail,
         )
         self.elapsed = 0.0
 
@@ -254,18 +296,31 @@ class DiceShowcase:
             (panel_rect.centerx - header_surf.get_width() // 2, panel_rect.y + 12),
         )
 
-        target_line = (
-            f"Target: {entry.target_name}"
-            if entry.target_name != entry.actor_name
-            else "Target: Self"
+        if entry.event_type == "skill_check":
+            target_line = entry.target_name
+            if entry.roll_mode is RollMode.ADVANTAGE:
+                target_line = f"[ADVANTAGE]  {target_line}"
+            elif entry.roll_mode is RollMode.DISADVANTAGE:
+                target_line = f"[DISADVANTAGE]  {target_line}"
+            sub_color = _GREEN if entry.roll_mode is RollMode.ADVANTAGE else _TEXT_MUTED
+        else:
+            target_line = (
+                f"Target: {entry.target_name}"
+                if entry.target_name != entry.actor_name
+                else "Target: Self"
+            )
+            if entry.target_ac is not None and entry.event_type in (
+                "attack_hit",
+                "attack_crit",
+                "attack_miss",
+            ):
+                target_line += f"  (AC {entry.target_ac})"
+            sub_color = _TEXT_MUTED
+        sub_surf = self._font_sub.render(
+            self._truncate(target_line, self._font_sub, panel_rect.width - 24),
+            True,
+            sub_color,
         )
-        if entry.target_ac is not None and entry.event_type in (
-            "attack_hit",
-            "attack_crit",
-            "attack_miss",
-        ):
-            target_line += f"  (AC {entry.target_ac})"
-        sub_surf = self._font_sub.render(target_line, True, _TEXT_MUTED)
         surface.blit(
             sub_surf,
             (panel_rect.centerx - sub_surf.get_width() // 2, panel_rect.y + 36),
@@ -404,9 +459,12 @@ class DiceShowcase:
                 (panel_rect.centerx - f_surf.get_width() // 2, pill_rect.bottom + 8),
             )
 
-        # 3. Consequence line (combined with DEFEATED tag if applicable)
+        # 3. Consequence line (combined with DEFEATED / SURRENDERED tag if applicable)
         consequence, cons_color = self._consequence_text(entry)
-        if entry.target_defeated and consequence:
+        if entry.target_surrendered:
+            consequence = f"{consequence}  |  SURRENDERED!" if consequence else f"{entry.target_name} SURRENDERED!"
+            cons_color = _GOLD
+        elif entry.target_defeated and consequence:
             consequence = f"{consequence}  |  DEFEATED!"
         elif entry.target_defeated:
             consequence = f"{entry.target_name} DEFEATED!"
@@ -447,6 +505,13 @@ class DiceShowcase:
         )
 
     def _accent_color(self, entry: ShowcaseEntry) -> Color:
+        if entry.event_type == "skill_check" and entry.check_result is not None:
+            cr = entry.check_result
+            if cr.is_critical_success:
+                return _GOLD
+            if cr.is_critical_failure:
+                return _RED
+            return _GREEN if cr.success else _RED
         if entry.event_type == "attack_crit":
             return _GOLD
         if entry.event_type == "attack_hit":
@@ -495,6 +560,13 @@ class DiceShowcase:
         return "Raising Guard..."
 
     def _verdict_text(self, entry: ShowcaseEntry) -> str:
+        if entry.event_type == "skill_check" and entry.check_result is not None:
+            cr = entry.check_result
+            if cr.is_critical_success:
+                return "CRITICAL SUCCESS!"
+            if cr.is_critical_failure:
+                return "CRITICAL FAILURE!"
+            return "SUCCESS!" if cr.success else "FAILURE!"
         if entry.event_type == "attack_crit":
             return "CRITICAL HIT!"
         if entry.event_type == "attack_hit":
@@ -508,6 +580,16 @@ class DiceShowcase:
         return "DEFENDING!"
 
     def _formula_text(self, entry: ShowcaseEntry) -> str:
+        if entry.event_type == "skill_check" and entry.check_result is not None:
+            cr = entry.check_result
+            die = (
+                cr.roll_result.kept_rolls[0]
+                if cr.roll_result.kept_rolls
+                else cr.roll_result.total
+            )
+            mod_total = cr.modifier + cr.proficiency
+            mod_part = f" + {mod_total}" if mod_total >= 0 else f" - {abs(mod_total)}"
+            return f"d20 [{die}]{mod_part} = {cr.total}  vs  DC {cr.dc}"
         if entry.attack_roll is not None:
             ar = entry.attack_roll
             die = ar.kept_rolls[0] if ar.kept_rolls else ar.total
@@ -525,6 +607,10 @@ class DiceShowcase:
         return ""
 
     def _consequence_text(self, entry: ShowcaseEntry) -> tuple[str, Color]:
+        if entry.event_type == "skill_check" and entry.check_result is not None:
+            detail = entry.outcome_title or entry.outcome_detail
+            color = self._accent_color(entry)
+            return detail, color
         if entry.event_type in ("attack_hit", "attack_crit"):
             if entry.damage_roll is not None and entry.attack_roll is not None:
                 dr = entry.damage_roll

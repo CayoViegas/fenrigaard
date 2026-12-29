@@ -152,6 +152,58 @@ def _create_valid_data_dir(tmp_path: Path) -> Path:
             }
         ],
     )
+    _write_json(
+        tmp_path / "events.json",
+        {
+            "journey_order": ["intro_event"],
+            "events": [
+                {
+                    "id": "intro_event",
+                    "title": "Roadside Encounter",
+                    "entry_node_id": "start",
+                    "nodes": [
+                        {
+                            "id": "start",
+                            "title": "The Road",
+                            "art_id": "forest_road",
+                            "text": "A lone goblin watches from the brush.",
+                            "choices": [
+                                {
+                                    "id": "parley",
+                                    "label": "Parley",
+                                    "check": {
+                                        "ability": "CHA",
+                                        "dc": 10,
+                                        "advantage_classes": ["fighter"],
+                                        "advantage_races": ["human"],
+                                        "success": {
+                                            "next_node_id": "done",
+                                            "outcome_text": "The goblin waves you through.",
+                                            "effects": {"set_flags": ["goblin_friend"]},
+                                        },
+                                        "failure": {
+                                            "next_node_id": None,
+                                            "outcome_text": "The goblin attacks!",
+                                            "trigger_combat_pool_id": "ambush",
+                                            "on_victory_node_id": "done",
+                                        },
+                                    },
+                                }
+                            ],
+                        },
+                        {
+                            "id": "done",
+                            "title": "Clear Road",
+                            "art_id": "forest_road",
+                            "text": "The path ahead is clear.",
+                            "is_terminal": True,
+                            "choices": [],
+                        },
+                    ],
+                }
+            ],
+        },
+    )
     return tmp_path
 
 
@@ -200,6 +252,14 @@ class TestRealGameData:
         )
         assert len(data.actions) >= 12
         assert len(data.encounters) >= 1
+        assert data.encounters["goblin_ambush"].surrender_enemy_id == "goblin"
+        assert data.journey_order == (
+            "tavern_rumors",
+            "forest_crossroads",
+            "wayside_shrine",
+            "cavern_gate",
+        )
+        assert set(data.journey_order).issubset(data.events.keys())
 
     def test_starter_entities_have_sprite_ids_and_valid_actions(self) -> None:
         data = load_game_data(REAL_DATA_DIR)
@@ -331,6 +391,83 @@ class TestLoaderValidation:
 
         with pytest.raises(ValueError, match="Duplicate"):
             load_game_data(data_dir)
+
+    def test_encounter_invalid_surrender_enemy_id_raises_value_error(self, tmp_path: Path) -> None:
+        data_dir = _create_valid_data_dir(tmp_path)
+        encounters = json.loads((data_dir / "encounters.json").read_text(encoding="utf-8"))
+        encounters[0]["surrender_enemy_id"] = "troll"
+        _write_json(data_dir / "encounters.json", encounters)
+
+        with pytest.raises(ValueError, match="troll"):
+            load_game_data(data_dir)
+
+    def test_events_invalid_journey_order_or_node_reference_raises_value_error(
+        self, tmp_path: Path
+    ) -> None:
+        data_dir = _create_valid_data_dir(tmp_path)
+        events = json.loads((data_dir / "events.json").read_text(encoding="utf-8"))
+        events["journey_order"] = ["missing_event"]
+        _write_json(data_dir / "events.json", events)
+
+        with pytest.raises(ValueError, match="missing_event"):
+            load_game_data(data_dir)
+
+        sub = tmp_path / "bad_node"
+        sub.mkdir()
+        data_dir2 = _create_valid_data_dir(sub)
+        events2 = json.loads((data_dir2 / "events.json").read_text(encoding="utf-8"))
+        events2["events"][0]["nodes"][0]["choices"][0]["check"]["success"]["next_node_id"] = (
+            "ghost_node"
+        )
+        _write_json(data_dir2 / "events.json", events2)
+
+        with pytest.raises(ValueError, match="ghost_node"):
+            load_game_data(data_dir2)
+
+    def test_events_choice_requires_exactly_one_of_check_or_outcome(self, tmp_path: Path) -> None:
+        data_dir = _create_valid_data_dir(tmp_path)
+        events = json.loads((data_dir / "events.json").read_text(encoding="utf-8"))
+        events["events"][0]["nodes"][0]["choices"][0]["outcome"] = {
+            "next_node_id": "done",
+            "outcome_text": "Both set.",
+        }
+        _write_json(data_dir / "events.json", events)
+
+        with pytest.raises(ValueError, match="exactly one"):
+            load_game_data(data_dir)
+
+    def test_events_invalid_combat_pool_or_class_or_dc_raises_value_error(
+        self, tmp_path: Path
+    ) -> None:
+        data_dir = _create_valid_data_dir(tmp_path)
+        events = json.loads((data_dir / "events.json").read_text(encoding="utf-8"))
+        events["events"][0]["nodes"][0]["choices"][0]["check"]["failure"][
+            "trigger_combat_pool_id"
+        ] = "missing_pool"
+        _write_json(data_dir / "events.json", events)
+
+        with pytest.raises(ValueError, match="missing_pool"):
+            load_game_data(data_dir)
+
+        sub = tmp_path / "bad_cls"
+        sub.mkdir()
+        data_dir2 = _create_valid_data_dir(sub)
+        events2 = json.loads((data_dir2 / "events.json").read_text(encoding="utf-8"))
+        events2["events"][0]["nodes"][0]["choices"][0]["check"]["advantage_classes"] = ["ninja"]
+        _write_json(data_dir2 / "events.json", events2)
+
+        with pytest.raises(ValueError, match="ninja"):
+            load_game_data(data_dir2)
+
+        sub2 = tmp_path / "bad_dc"
+        sub2.mkdir()
+        data_dir3 = _create_valid_data_dir(sub2)
+        events3 = json.loads((data_dir3 / "events.json").read_text(encoding="utf-8"))
+        events3["events"][0]["nodes"][0]["choices"][0]["check"]["dc"] = 0
+        _write_json(data_dir3 / "events.json", events3)
+
+        with pytest.raises(ValueError, match="dc"):
+            load_game_data(data_dir3)
 
 
 def test_data_loader_modules_do_not_import_pygame() -> None:

@@ -3,7 +3,7 @@
 - **Identifier:** `spec-004`
 - **Title:** Data-Driven Branching Events Engine, In-Combat Surrender & Tavern-to-Cavern Journey
 - **Mode:** `full` — Introduces the pure-Python branching narrative & skill-check event engine (schema designed for the future Event Builder), data-driven last-standing enemy surrender in combat (`1 HP` + post-battle dialogue), story flags in `CampaignState`, a playable 4-stage journey from inside the Tavern through the Whispering Forest to the Cavern Gate, atmospheric procedural scene backdrops, and seamless Event ↔ Combat transitions.
-- **Status:** `Draft`
+- **Status:** `Complete` (explicitly approved and completed on 2026-12-25)
 
 ---
 

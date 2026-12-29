@@ -8,12 +8,15 @@ from typing import Protocol
 
 import pygame
 
-from dnd2d.core.models import Combatant, CombatState, GameData
+from dnd2d.core.events import JourneyState
+from dnd2d.core.models import CombatOutcome, Combatant, CombatState, GameData
 from dnd2d.core.party import CampaignState, create_campaign
 from dnd2d.data_loader.loader import load_game_data
 from dnd2d.ui.assets import AssetProvider
 from dnd2d.ui.char_creation_scene import CharCreationScene
 from dnd2d.ui.combat_scene import CombatScene
+from dnd2d.ui.event_scene import EventScene
+from dnd2d.ui.scene_art import SceneArtProvider
 from dnd2d.ui.tavern_scene import TavernScene
 
 _DEFAULT_WINDOW_SIZE: tuple[int, int] = (1280, 720)
@@ -59,12 +62,15 @@ class GameApp:
 
         self.game_data: GameData | None = None
         self.assets: AssetProvider | None = None
+        self.scene_art: SceneArtProvider | None = None
         self.campaign: CampaignState | None = None
+        self.journey: JourneyState | None = None
         self.active_scene: _Scene | None = None
 
     def _open_char_creation(self) -> None:
         assert self.game_data is not None and self.assets is not None
         self.campaign = None
+        self.journey = None
         self.active_scene = CharCreationScene(
             self.game_data,
             self.assets,
@@ -81,17 +87,46 @@ class GameApp:
 
     def _open_tavern(self) -> None:
         assert self.game_data is not None and self.assets is not None and self.campaign is not None
+        self.journey = None
         self.active_scene = TavernScene(
             self.campaign,
             self.game_data,
             self.assets,
-            on_embark=self._on_embark,
+            on_embark=self._on_embark_journey,
+            on_quick_skirmish=self._on_quick_skirmish,
             on_new_hero=self._open_char_creation,
+            scene_art=self.scene_art,
             screen_size=self.window_size,
         )
         pygame.display.set_caption("D&D 2D — The Hearthstone Tavern")
 
-    def _on_embark(self) -> None:
+    def _on_embark_journey(self) -> None:
+        assert self.game_data is not None and self.campaign is not None
+        self.journey = JourneyState.start_journey(self.game_data)
+        self._open_event_scene()
+
+    def _open_event_scene(self) -> None:
+        assert (
+            self.game_data is not None
+            and self.assets is not None
+            and self.scene_art is not None
+            and self.campaign is not None
+            and self.journey is not None
+        )
+        self.active_scene = EventScene(
+            self.journey,
+            self.campaign,
+            self.game_data,
+            self.assets,
+            self.scene_art,
+            on_trigger_combat=self._on_event_trigger_combat,
+            on_return_to_tavern=self._open_tavern,
+            rng=self.rng,
+            screen_size=self.window_size,
+        )
+        pygame.display.set_caption("D&D 2D — Whispering Forest Journey")
+
+    def _on_event_trigger_combat(self, pool_id: str) -> None:
         assert self.game_data is not None and self.assets is not None and self.campaign is not None
         combat_party = self.campaign.prepare_combat_party()
         self.active_scene = CombatScene(
@@ -100,6 +135,31 @@ class GameApp:
             rng=self.rng,
             screen_size=self.window_size,
             party=combat_party,
+            encounter_pool_id=pool_id,
+            return_button_label="Continue Journey",
+            on_return_to_tavern=self._on_journey_combat_return,
+        )
+        pygame.display.set_caption("D&D 2D — Forest Encounter")
+
+    def _on_journey_combat_return(self, combat_state: CombatState) -> None:
+        assert self.campaign is not None and self.game_data is not None
+        self.campaign.apply_combat_results(combat_state)
+        if combat_state.outcome is CombatOutcome.VICTORY and self.journey is not None:
+            self.journey.resolve_combat_return(combat_state, self.game_data)
+            self._open_event_scene()
+            return
+        self._open_tavern()
+
+    def _on_quick_skirmish(self) -> None:
+        assert self.game_data is not None and self.assets is not None and self.campaign is not None
+        combat_party = self.campaign.prepare_combat_party()
+        self.active_scene = CombatScene(
+            self.game_data,
+            self.assets,
+            rng=self.rng,
+            screen_size=self.window_size,
+            party=combat_party,
+            return_button_label="Return to Tavern",
             on_return_to_tavern=self._on_return_to_tavern,
         )
         pygame.display.set_caption("D&D 2D — Combat Arena")
@@ -118,6 +178,7 @@ class GameApp:
 
             self.game_data = load_game_data(self.data_dir)
             self.assets = AssetProvider(self.assets_dir)
+            self.scene_art = SceneArtProvider(self.assets_dir)
             self._open_char_creation()
 
             running = True

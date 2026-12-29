@@ -143,6 +143,7 @@ def start_combat(
     enemies: list[Combatant],
     data: GameData,
     rng: random.Random,
+    surrender_enemy_id: str | None = None,
 ) -> CombatState:
     """Roll initiative for all combatants and initialize a new `CombatState`."""
     del data  # Reserved for future combat-start hooks.
@@ -188,6 +189,7 @@ def start_combat(
         round_number=1,
         outcome=CombatOutcome.ONGOING,
         log=log,
+        surrender_enemy_id=surrender_enemy_id,
     )
     _update_outcome(state, state.log)
     if state.outcome is CombatOutcome.ONGOING and not get_active_combatant(state).is_alive:
@@ -215,6 +217,17 @@ def get_valid_targets(state: CombatState, actor: Combatant, action: Action) -> l
 
 
 def _update_outcome(state: CombatState, events: list[CombatEvent]) -> None:
+    if state.surrendered_enemy_id is not None:
+        state.outcome = CombatOutcome.VICTORY
+        events.append(
+            CombatEvent(
+                round_number=state.round_number,
+                event_type="combat_end",
+                message="Victory! The last enemy has surrendered.",
+            )
+        )
+        return
+
     party_alive = any(c.is_alive for c in state.combatants.values() if c.team == "party")
     enemies_alive = any(c.is_alive for c in state.combatants.values() if c.team == "enemy")
 
@@ -234,6 +247,58 @@ def _update_outcome(state: CombatState, events: list[CombatEvent]) -> None:
                 round_number=state.round_number,
                 event_type="combat_end",
                 message="Victory! All enemies have been defeated.",
+            )
+        )
+
+
+def _should_surrender(state: CombatState, target: Combatant) -> bool:
+    """Return True when `target` is the designated last-standing enemy."""
+    if target.team != "enemy" or state.surrender_enemy_id is None:
+        return False
+    if target.template_id != state.surrender_enemy_id:
+        return False
+    return not any(
+        other.is_alive
+        for other in state.combatants.values()
+        if other.team == "enemy" and other.id != target.id
+    )
+
+
+def _apply_damage_and_check_defeat(
+    state: CombatState,
+    actor: Combatant,
+    target: Combatant,
+    action: Action,
+    damage_total: int,
+    new_events: list[CombatEvent],
+) -> None:
+    """Apply lethal/non-lethal damage and emit `enemy_surrender` or `defeated`."""
+    if target.hp - damage_total <= 0 and _should_surrender(state, target):
+        target.hp = 1
+        state.surrendered_enemy_id = target.id
+        state.outcome = CombatOutcome.VICTORY
+        new_events.append(
+            CombatEvent(
+                round_number=state.round_number,
+                event_type="enemy_surrender",
+                message=f"{target.name} drops their weapon and surrenders at 1 HP!",
+                actor_id=actor.id,
+                target_id=target.id,
+                action_id=action.id,
+            )
+        )
+        return
+
+    target.hp = max(0, target.hp - damage_total)
+    if not target.is_alive:
+        new_events.append(
+            CombatEvent(
+                round_number=state.round_number,
+                event_type="defeated",
+                message=f"{target.name} is defeated!",
+                actor_id=actor.id,
+                target_id=target.id,
+                action_id=action.id,
             )
         )
 
@@ -292,7 +357,6 @@ def perform_action(
 
         if action.auto_hit:
             damage_roll = roll_damage(damage_expr, rng=rng, critical=False)
-            target.hp = max(0, target.hp - damage_roll.total)
             new_events.append(
                 CombatEvent(
                     round_number=state.round_number,
@@ -309,17 +373,9 @@ def perform_action(
                     amount=damage_roll.total,
                 )
             )
-            if not target.is_alive:
-                new_events.append(
-                    CombatEvent(
-                        round_number=state.round_number,
-                        event_type="defeated",
-                        message=f"{target.name} is defeated!",
-                        actor_id=actor.id,
-                        target_id=target.id,
-                        action_id=action.id,
-                    )
-                )
+            _apply_damage_and_check_defeat(
+                state, actor, target, action, damage_roll.total, new_events
+            )
         else:
             atk_bonus = _compute_attack_bonus(actor, action)
             atk_expr = _combine_dice_with_bonus("1d20", atk_bonus)
@@ -331,7 +387,6 @@ def perform_action(
 
             if hits:
                 damage_roll = roll_damage(damage_expr, rng=rng, critical=is_crit)
-                target.hp = max(0, target.hp - damage_roll.total)
                 crit_label = "CRITICAL HIT! " if is_crit else ""
                 new_events.append(
                     CombatEvent(
@@ -351,17 +406,9 @@ def perform_action(
                         amount=damage_roll.total,
                     )
                 )
-                if not target.is_alive:
-                    new_events.append(
-                        CombatEvent(
-                            round_number=state.round_number,
-                            event_type="defeated",
-                            message=f"{target.name} is defeated!",
-                            actor_id=actor.id,
-                            target_id=target.id,
-                            action_id=action.id,
-                        )
-                    )
+                _apply_damage_and_check_defeat(
+                    state, actor, target, action, damage_roll.total, new_events
+                )
             else:
                 fumble_label = "CRITICAL MISS! " if attack_roll.is_critical_miss else ""
                 new_events.append(

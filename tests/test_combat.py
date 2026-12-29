@@ -418,6 +418,138 @@ class TestEnemyAIAndFullCombat:
         assert not fragile_hero.is_alive
 
 
+class TestLastStandingEnemySurrender:
+    def test_designated_last_enemy_surrenders_at_one_hp_and_ends_combat_in_victory(
+        self, game_data: GameData
+    ) -> None:
+        hero = _make_combatant(
+            "hero",
+            "Hero",
+            "party",
+            abilities=AbilityScores(STR=16, DEX=16),
+            action_ids=("longsword_strike",),
+        )
+        goblin = _make_combatant(
+            "e_goblin",
+            "Goblin",
+            "enemy",
+            hp=4,
+            max_hp=7,
+            ac=10,
+            abilities=AbilityScores(DEX=8),
+            action_ids=("scimitar_slash",),
+        )
+        goblin.template_id = "goblin"
+
+        state = start_combat(
+            [hero],
+            [goblin],
+            game_data,
+            FixedRandom([18, 2]),
+            surrender_enemy_id="goblin",
+        )
+        assert state.surrender_enemy_id == "goblin"
+
+        # Attack roll 15 (hit) + damage roll 8 (+3 STR = 11 > 4 HP)
+        events = perform_action(
+            state, "longsword_strike", "e_goblin", game_data, FixedRandom([15, 8])
+        )
+        assert goblin.hp == 1
+        assert state.surrendered_enemy_id == "e_goblin"
+        assert state.outcome is CombatOutcome.VICTORY
+        event_types = [ev.event_type for ev in events]
+        assert "enemy_surrender" in event_types
+        assert "defeated" not in event_types
+        assert "combat_end" in event_types
+
+    def test_designated_enemy_dies_normally_when_other_enemies_are_still_alive(
+        self, game_data: GameData
+    ) -> None:
+        hero = _make_combatant(
+            "hero",
+            "Hero",
+            "party",
+            abilities=AbilityScores(STR=16, DEX=16),
+            action_ids=("longsword_strike",),
+        )
+        goblin = _make_combatant(
+            "e_goblin",
+            "Goblin",
+            "enemy",
+            hp=4,
+            max_hp=7,
+            ac=10,
+            abilities=AbilityScores(DEX=8),
+            action_ids=("scimitar_slash",),
+        )
+        goblin.template_id = "goblin"
+        bandit = _make_combatant(
+            "e_bandit",
+            "Bandit",
+            "enemy",
+            hp=11,
+            max_hp=11,
+            ac=12,
+            abilities=AbilityScores(DEX=8),
+            action_ids=("club_smash",),
+        )
+        bandit.template_id = "bandit"
+
+        state = start_combat(
+            [hero],
+            [goblin, bandit],
+            game_data,
+            FixedRandom([18, 2, 1]),
+            surrender_enemy_id="goblin",
+        )
+
+        # Goblin is killed while bandit is still alive -> normal death at 0 HP
+        events = perform_action(
+            state, "longsword_strike", "e_goblin", game_data, FixedRandom([15, 8])
+        )
+        assert goblin.hp == 0
+        assert state.surrendered_enemy_id is None
+        assert state.outcome is CombatOutcome.ONGOING
+        event_types = [ev.event_type for ev in events]
+        assert "defeated" in event_types
+        assert "enemy_surrender" not in event_types
+
+    def test_auto_hit_attack_also_triggers_last_standing_surrender(
+        self, game_data: GameData
+    ) -> None:
+        wizard = _make_combatant(
+            "wiz",
+            "Wizard",
+            "party",
+            abilities=AbilityScores(INT=16, DEX=16),
+            action_ids=("magic_missile",),
+        )
+        goblin = _make_combatant(
+            "e_goblin",
+            "Goblin",
+            "enemy",
+            hp=2,
+            max_hp=7,
+            ac=14,
+            abilities=AbilityScores(DEX=8),
+            action_ids=("scimitar_slash",),
+        )
+        goblin.template_id = "goblin"
+
+        state = start_combat(
+            [wizard],
+            [goblin],
+            game_data,
+            FixedRandom([18, 2]),
+            surrender_enemy_id="goblin",
+        )
+        events = perform_action(state, "magic_missile", "e_goblin", game_data, random.Random(5))
+        assert goblin.hp == 1
+        assert state.surrendered_enemy_id == "e_goblin"
+        assert state.outcome is CombatOutcome.VICTORY
+        assert any(ev.event_type == "enemy_surrender" for ev in events)
+
+
 def test_core_and_data_loader_have_zero_pygame_imports() -> None:
     for subdir in ("core", "data_loader"):
         pkg_dir = REPO_ROOT / "src" / "dnd2d" / subdir

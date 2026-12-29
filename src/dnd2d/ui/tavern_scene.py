@@ -10,6 +10,7 @@ from dnd2d.core.models import Action, ActionType, Combatant, GameData, TargetSid
 from dnd2d.core.party import MAX_PARTY_SIZE, CampaignState
 from dnd2d.core.rules import Ability
 from dnd2d.ui.assets import AssetProvider
+from dnd2d.ui.scene_art import SceneArtProvider
 
 Color = tuple[int, int, int]
 
@@ -46,6 +47,8 @@ class TavernScene:
         *,
         on_embark: Callable[[], None],
         on_new_hero: Callable[[], None],
+        on_quick_skirmish: Callable[[], None] | None = None,
+        scene_art: SceneArtProvider | None = None,
         screen_size: tuple[int, int] = (1280, 720),
     ) -> None:
         self.campaign = campaign
@@ -53,6 +56,8 @@ class TavernScene:
         self.assets = assets
         self.on_embark = on_embark
         self.on_new_hero = on_new_hero
+        self.on_quick_skirmish = on_quick_skirmish
+        self.scene_art = scene_art
         self.screen_size = screen_size
 
         self.inspected_id: str = campaign.player.id
@@ -60,6 +65,7 @@ class TavernScene:
         self.status_message: str = ""
         self._status_timer: float = 0.0
         self._status_color: Color = _GREEN
+        self._elapsed: float = 0.0
 
         # Interactive rects rebuilt with layout
         self.new_hero_button_rect: pygame.Rect = pygame.Rect(0, 0, 0, 0)
@@ -71,6 +77,7 @@ class TavernScene:
         self.roster_scroll_up_rect: pygame.Rect = pygame.Rect(0, 0, 0, 0)
         self.roster_scroll_down_rect: pygame.Rect = pygame.Rect(0, 0, 0, 0)
         self.long_rest_button_rect: pygame.Rect = pygame.Rect(0, 0, 0, 0)
+        self.quick_skirmish_button_rect: pygame.Rect = pygame.Rect(0, 0, 0, 0)
         self.embark_button_rect: pygame.Rect = pygame.Rect(0, 0, 0, 0)
 
         self._hover_pos: tuple[int, int] = (-1, -1)
@@ -141,6 +148,13 @@ class TavernScene:
                 self._try_embark()
                 return
 
+            if (
+                self.on_quick_skirmish is not None
+                and self.quick_skirmish_button_rect.collidepoint(pos)
+            ):
+                self._try_quick_skirmish()
+                return
+
             if self.roster_scroll_up_rect.collidepoint(pos):
                 self._scroll_roster(-1)
                 return
@@ -184,8 +198,9 @@ class TavernScene:
                     return
 
     def update(self, dt: float) -> None:
-        """Decay transient status confirmation messages."""
+        """Advance hearth backdrop animation and decay transient status messages."""
         clamped_dt = max(0.0, min(float(dt), _MAX_DT))
+        self._elapsed += clamped_dt
         if self._status_timer > 0.0:
             self._status_timer = max(0.0, self._status_timer - clamped_dt)
             if self._status_timer == 0.0:
@@ -198,6 +213,14 @@ class TavernScene:
         self._rebuild_layout()
 
         surface.fill(_BG_COLOR)
+        if self.scene_art is not None:
+            self.scene_art.render_scene(
+                surface,
+                "tavern_hearth",
+                surface.get_rect(),
+                self._elapsed,
+                subtle=True,
+            )
         self._draw_top_bar(surface)
         self._draw_active_party_panel(surface)
         self._draw_tavern_roster_panel(surface)
@@ -214,6 +237,19 @@ class TavernScene:
             )
             return
         self.on_embark()
+
+    def _try_quick_skirmish(self) -> None:
+        if self.on_quick_skirmish is None:
+            return
+        if not self.campaign.can_embark():
+            missing = MAX_PARTY_SIZE - len(self.campaign.active_party)
+            self.set_status(
+                f"Party must be full ({len(self.campaign.active_party)}/{MAX_PARTY_SIZE}). "
+                f"Recruit {missing} more companion(s).",
+                _AMBER,
+            )
+            return
+        self.on_quick_skirmish()
 
     def _scroll_roster(self, delta: int) -> None:
         max_offset = max(0, len(self.campaign.tavern_companions) - _VISIBLE_ROSTER_SLOTS)
@@ -291,10 +327,16 @@ class TavernScene:
         # Bottom action bar
         bottom_y = height - bottom_h - 10
         self._bottom_bar_rect = pygame.Rect(margin, bottom_y, width - margin * 2, bottom_h)
-        self.long_rest_button_rect = pygame.Rect(margin + 14, bottom_y + 10, 178, 42)
+        self.long_rest_button_rect = pygame.Rect(margin + 14, bottom_y + 10, 160, 42)
         self.embark_button_rect = pygame.Rect(
             self._bottom_bar_rect.right - 294, bottom_y + 9, 280, 44
         )
+        if self.on_quick_skirmish is not None:
+            self.quick_skirmish_button_rect = pygame.Rect(
+                self.embark_button_rect.left - 182, bottom_y + 10, 170, 42
+            )
+        else:
+            self.quick_skirmish_button_rect = pygame.Rect(0, 0, 0, 0)
 
     def _draw_top_bar(self, surface: pygame.Surface) -> None:
         bar = self._top_bar_rect
@@ -631,27 +673,56 @@ class TavernScene:
         if self.status_message:
             msg_text, msg_color = self.status_message, self._status_color
         elif self.campaign.can_embark():
-            msg_text = "Your 4-hero party is assembled and ready for battle!"
+            msg_text = "Your 4-hero party is assembled and ready to embark!"
             msg_color = _GREEN
         else:
             missing = MAX_PARTY_SIZE - len(self.campaign.active_party)
             msg_text = f"Recruit {missing} more companion(s) from the Tavern to unlock Embark."
             msg_color = _TEXT_MUTED
 
-        msg_surf = self._font_body.render(msg_text, True, msg_color)
-        msg_x = rest_btn.right + 20
+        right_bound = (
+            self.quick_skirmish_button_rect.left - 14
+            if self.on_quick_skirmish is not None
+            else self.embark_button_rect.left - 14
+        )
+        msg_x = rest_btn.right + 18
+        max_msg_w = max(80, right_bound - msg_x)
+        msg_surf = self._font_body.render(
+            self._truncate_text(msg_text, self._font_body, max_msg_w), True, msg_color
+        )
         surface.blit(msg_surf, (msg_x, bar.centery - msg_surf.get_height() // 2))
 
-        # Embark on Skirmish button (strictly gated on campaign.can_embark())
-        embark_btn = self.embark_button_rect
         can_embark = self.campaign.can_embark()
+
+        # Optional Quick Skirmish secondary button (gated on 4/4 full party)
+        if self.on_quick_skirmish is not None:
+            sk_btn = self.quick_skirmish_button_rect
+            sk_hover = can_embark and sk_btn.collidepoint(self._hover_pos)
+            if can_embark:
+                sk_bg = _BUTTON_HOVER if sk_hover else _BUTTON_BG
+                sk_border = _CYAN if sk_hover else _PANEL_BORDER
+                sk_fg = _TEXT_PRIMARY
+            else:
+                sk_bg = _BUTTON_DISABLED
+                sk_border = _PANEL_BORDER
+                sk_fg = _TEXT_MUTED
+            pygame.draw.rect(surface, sk_bg, sk_btn, border_radius=8)
+            pygame.draw.rect(surface, sk_border, sk_btn, width=2 if sk_hover else 1, border_radius=8)
+            sk_lbl = self._font_body.render("Quick Skirmish", True, sk_fg)
+            surface.blit(
+                sk_lbl,
+                (sk_btn.centerx - sk_lbl.get_width() // 2, sk_btn.centery - sk_lbl.get_height() // 2),
+            )
+
+        # Embark on Journey primary button (strictly gated on campaign.can_embark())
+        embark_btn = self.embark_button_rect
         embark_hover = can_embark and embark_btn.collidepoint(self._hover_pos)
 
         if can_embark:
             bg = (58, 134, 84) if embark_hover else (44, 106, 68)
             border = _GOLD
             fg = _TEXT_PRIMARY
-            label_text = "Embark on Skirmish  [Enter]"
+            label_text = "Embark on Journey  [Enter]"
         else:
             bg = _BUTTON_DISABLED
             border = _PANEL_BORDER

@@ -112,6 +112,7 @@ class EncounterPool:
     max_enemies: int
     entries: tuple[EncounterEntry, ...]
     description: str = ""
+    surrender_enemy_id: str | None = None
 
 
 @dataclass
@@ -171,6 +172,83 @@ class CombatState:
     round_number: int = 1
     outcome: CombatOutcome = CombatOutcome.ONGOING
     log: list[CombatEvent] = field(default_factory=list)
+    surrender_enemy_id: str | None = None
+    surrendered_enemy_id: str | None = None
+
+
+@dataclass(frozen=True)
+class EventEffect:
+    """Immediate state mutations applied when an event outcome resolves."""
+
+    hp_delta_actor: int = 0
+    hp_delta_party: int = 0
+    set_flags: tuple[str, ...] = ()
+    clear_flags: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class EventOutcome:
+    """Result branch of a narrative choice or ability check."""
+
+    next_node_id: str | None
+    outcome_text: str
+    effects: EventEffect = field(default_factory=EventEffect)
+    trigger_combat_pool_id: str | None = None
+    on_victory_node_id: str | None = None
+    on_surrender_node_id: str | None = None
+
+
+@dataclass(frozen=True)
+class EventCheck:
+    """Ability check configuration for a branching event choice."""
+
+    ability: Ability
+    dc: int
+    success: EventOutcome
+    failure: EventOutcome
+    critical_success: EventOutcome | None = None
+    critical_failure: EventOutcome | None = None
+    advantage_classes: tuple[str, ...] = ()
+    advantage_races: tuple[str, ...] = ()
+    advantage_flags: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class EventChoice:
+    """Selectable option inside a narrative event node."""
+
+    id: str
+    label: str
+    description: str = ""
+    required_flags: tuple[str, ...] = ()
+    forbidden_flags: tuple[str, ...] = ()
+    required_classes: tuple[str, ...] = ()
+    required_races: tuple[str, ...] = ()
+    check: EventCheck | None = None
+    outcome: EventOutcome | None = None
+
+
+@dataclass(frozen=True)
+class EventNode:
+    """Single narrative beat inside a branching event graph."""
+
+    id: str
+    title: str
+    art_id: str
+    text: str
+    choices: tuple[EventChoice, ...] = ()
+    speaker: str | None = None
+    is_terminal: bool = False
+
+
+@dataclass(frozen=True)
+class NarrativeEvent:
+    """Complete branching narrative event loaded from JSON."""
+
+    id: str
+    title: str
+    entry_node_id: str
+    nodes: dict[str, EventNode]
 
 
 @dataclass(frozen=True)
@@ -197,3 +275,5 @@ class GameData:
     enemies: dict[str, EnemyTemplate]
     encounters: dict[str, EncounterPool]
     companions: dict[str, CompanionTemplate] = field(default_factory=dict)
+    events: dict[str, NarrativeEvent] = field(default_factory=dict)
+    journey_order: tuple[str, ...] = ()
