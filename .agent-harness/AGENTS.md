@@ -29,6 +29,10 @@ Wherever harness files say **spawn a subagent**, use the row above for the activ
 
 Artifacts are shared: a spec started in one runtime may be continued in the other. Read the spec `Status` and existing artifacts before resuming.
 
+## Game Design Source of Truth
+
+`docs/game-design.md` defines what the game is. It is **private**: ignored by Git, kept only on the user's machine, and never committed, pushed, or copied wholesale into versioned files. If it is missing, ask the user for it. Read it before creating, reviewing, or implementing a spec. Specs implement slices of it; if a spec or request contradicts it, raise the conflict with the user and update the document once decided.
+
 ## Global Repository Rules
 
 - **English-only repository content:** All files committed to the repository — source code, comments, docstrings, tests, data files, specs, plans, tasks, QA reports, audits, completion reports, and Conventional Commit messages — must be written in **English**. (Chat responses follow the user's conversation language.)
