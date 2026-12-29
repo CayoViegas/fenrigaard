@@ -23,6 +23,10 @@ dist/
 # Claude Code local settings
 .claude/settings.local.json
 
+# Private design document (local only, never pushed)
+docs/game-design.md
+BATTLE_AI_TUTORIAL.md
+
 # IDEs & OS
 .vscode/
 .idea/
