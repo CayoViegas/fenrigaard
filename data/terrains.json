@@ -1,0 +1,7 @@
+[
+  {"id": "floor", "walkable": true, "movement_cost": 1, "blocks_vision": false, "cover": "none", "stairs": false},
+  {"id": "wall", "walkable": false, "movement_cost": 1, "blocks_vision": true, "cover": "full", "stairs": false},
+  {"id": "mud", "walkable": true, "movement_cost": 2, "blocks_vision": false, "cover": "none", "stairs": false},
+  {"id": "stairs", "walkable": true, "movement_cost": 1, "blocks_vision": false, "cover": "none", "stairs": true},
+  {"id": "pillar", "walkable": false, "movement_cost": 1, "blocks_vision": true, "cover": "half", "stairs": false}
+]

@@ -15,15 +15,19 @@ import pytest
 
 from fenrigaard.core.combat import build_starter_party, perform_action, start_combat
 from fenrigaard.core.events import JourneyState
+from fenrigaard.core.exploration import ExplorationState
 from fenrigaard.core.models import CombatOutcome, Combatant, CombatState
 from fenrigaard.core.party import MAX_PARTY_SIZE, create_campaign
 from fenrigaard.core.rules import Ability
 from fenrigaard.data_loader.loader import load_game_data
+from fenrigaard.data_loader.map_loader import load_map
 from fenrigaard.ui.app import GameApp, resolve_project_root
 from fenrigaard.ui.assets import AssetProvider
 from fenrigaard.ui.char_creation_scene import CharCreationScene
+from fenrigaard.ui.character_sprites import CharacterSprites
 from fenrigaard.ui.combat_scene import CombatScene
 from fenrigaard.ui.event_scene import EventScene
+from fenrigaard.ui.exploration_scene import STEP_DURATION, ExplorationScene
 from fenrigaard.ui.scene_art import SceneArtProvider
 from fenrigaard.ui.tavern_scene import TavernScene
 
@@ -840,3 +844,225 @@ def test_core_and_data_loader_have_zero_pygame_imports() -> None:
                 elif isinstance(node, ast.ImportFrom):
                     module = node.module or ""
                     assert not module.startswith("pygame"), f"pygame import in {py_file}"
+
+
+def _exploration_scene(left: list[bool] | None = None) -> ExplorationScene:
+    data = load_game_data(DATA_DIR)
+    map_data = load_map(DATA_DIR, "test_grounds")
+    return ExplorationScene(
+        ExplorationState(map_data),
+        map_data,
+        create_campaign(build_starter_party(data)[0], data),
+        AssetProvider(PROJECT_ROOT / "assets"),
+        CharacterSprites(PROJECT_ROOT / "assets"),
+        on_leave=lambda: left.append(True) if left is not None else None,
+    )
+
+
+def _key(scene: ExplorationScene, key: int, *, up: bool = False) -> None:
+    scene.handle_event(pygame.event.Event(pygame.KEYUP if up else pygame.KEYDOWN, {"key": key}))
+
+
+def _click(scene: ExplorationScene, tile: tuple[int, int]) -> None:
+    scene.handle_event(
+        pygame.event.Event(
+            pygame.MOUSEBUTTONDOWN, {"button": 1, "pos": scene.tile_screen_position(tile)}
+        )
+    )
+
+
+def _run(scene: ExplorationScene, seconds: float) -> None:
+    for _ in range(round(seconds * 60)):
+        scene.update(1 / 60)
+
+
+def test_exploration_held_keys_walk_without_pause_and_combine_into_diagonals(
+    headless_display: pygame.Surface,
+) -> None:
+    scene = _exploration_scene()
+    x, y = scene.state.leader_position
+
+    _key(scene, pygame.K_d)
+    _run(scene, STEP_DURATION * 3 + 0.05)
+    _key(scene, pygame.K_d, up=True)
+    assert scene.state.leader_position == (x + 4, y)
+    assert scene.state.tick == 4
+    scene.render(headless_display)
+
+    _run(scene, 0.5)
+    assert scene.state.tick == 4
+
+    _key(scene, pygame.K_UP)
+    _key(scene, pygame.K_LEFT)
+    _run(scene, 0.05)
+    _key(scene, pygame.K_UP, up=True)
+    _key(scene, pygame.K_LEFT, up=True)
+    assert scene.state.leader_position == (x + 3, y - 1)
+
+
+def test_exploration_tap_takes_one_step(headless_display: pygame.Surface) -> None:
+    scene = _exploration_scene()
+    x, y = scene.state.leader_position
+
+    _key(scene, pygame.K_s)
+    _key(scene, pygame.K_s, up=True)
+    _run(scene, 0.5)
+
+    assert scene.state.leader_position == (x, y + 1)
+
+
+def test_exploration_click_route_is_walked_and_cancelled_by_any_key(
+    headless_display: pygame.Surface,
+) -> None:
+    scene = _exploration_scene()
+    x, y = scene.state.leader_position
+
+    _click(scene, (x + 3, y - 2))
+    assert scene.route
+    scene.render(headless_display)
+    _run(scene, 1.0)
+    assert scene.state.leader_position == (x + 3, y - 2)
+
+    scene.render(headless_display)
+    _click(scene, (x + 3, y + 3))
+    _run(scene, 0.05)
+    _key(scene, pygame.K_TAB)
+    ticks = scene.state.tick
+    _run(scene, 1.0)
+    assert not scene.route
+    assert scene.state.tick == ticks
+
+
+def test_exploration_trigger_message_stops_movement_until_closed(
+    headless_display: pygame.Surface,
+) -> None:
+    left: list[bool] = []
+    scene = _exploration_scene(left)
+
+    _key(scene, pygame.K_d)
+    _run(scene, 3.0)
+    assert scene.state.leader_position == (12, 8)
+    assert scene.message is not None and scene.message.source_id == "doorway"
+    scene.render(headless_display)
+
+    _key(scene, pygame.K_ESCAPE)
+    assert scene.message is None and not left
+    _run(scene, 0.5)
+    assert scene.state.leader_position == (12, 8)
+
+    _key(scene, pygame.K_ESCAPE)
+    assert left == [True]
+
+
+def test_exploration_clicking_an_npc_walks_up_and_talks(
+    headless_display: pygame.Surface,
+) -> None:
+    scene = _exploration_scene()
+    for goal in ((12, 9), (20, 9)):
+        scene.state.fired_triggers.update(("doorway", "doorway_side"))
+        while scene.state.leader_position != goal:
+            assert scene.state.try_step(scene.state.path_to(goal)[0]).moved
+    scene = ExplorationScene(
+        scene.state,
+        load_map(DATA_DIR, "test_grounds"),
+        scene.campaign,
+        scene.assets,
+        scene.sprites,
+        on_leave=lambda: None,
+    )
+    guard = scene.state.npc_positions["patrol_guard"]
+    # The scene was rebuilt mid-patrol, so sync the guard it draws before clicking it.
+    scene._npcs["patrol_guard"].begin_step(guard, guard, STEP_DURATION)
+    scene.render(headless_display)
+
+    _click(scene, guard)
+    _run(scene, 8.0)
+
+    assert scene.message is not None and scene.message.speaker == "Patrolling Guard"
+    scene.render(headless_display)
+    _key(scene, pygame.K_SPACE)
+    assert scene.message is None
+    _key(scene, pygame.K_e)
+    assert scene.message is not None
+
+
+def test_exploration_layers_are_in_order_and_sheets_load_from_disk(
+    headless_display: pygame.Surface,
+    tmp_path: Path,
+) -> None:
+    scene = _exploration_scene()
+    assert [layer.__name__ for layer in scene.layers] == [
+        "_draw_ground",
+        "_draw_ground_decals",
+        "_draw_tactical_ui",
+        "_draw_entities_and_props",
+        "_draw_vfx",
+        "_draw_lighting_and_fog",
+    ]
+
+    (tmp_path / "characters").mkdir()
+    sheet = pygame.Surface((128, 192), pygame.SRCALPHA)
+    sheet.fill((10, 200, 30, 255), (32, 96, 32, 48))
+    pygame.image.save(sheet, str(tmp_path / "characters" / "guard.png"))
+    sprites = CharacterSprites(tmp_path)
+
+    assert sprites.frame("guard", "right", 1).get_at((5, 5))[:3] == (10, 200, 30)
+    placeholders = {
+        pygame.image.tobytes(sprites.frame("missing", facing, 0), "RGBA")
+        for facing in ("down", "left", "right", "up")
+    }
+    assert len(placeholders) == 4
+
+
+def test_game_app_test_map_entry_return_and_broken_map(
+    headless_display: pygame.Surface,
+    tmp_path: Path,
+) -> None:
+    app = GameApp(data_dir=DATA_DIR, assets_dir=PROJECT_ROOT / "assets")
+    app.game_data = load_game_data(DATA_DIR)
+    app.assets = AssetProvider(PROJECT_ROOT / "assets")
+    app.scene_art = SceneArtProvider(PROJECT_ROOT / "assets")
+    app._on_character_created(build_starter_party(app.game_data)[0])
+    tavern = app.active_scene
+    assert isinstance(tavern, TavernScene)
+    tavern.render(headless_display)
+
+    tavern.handle_event(
+        pygame.event.Event(
+            pygame.MOUSEBUTTONDOWN, {"button": 1, "pos": tavern.explore_button_rect.center}
+        )
+    )
+    assert isinstance(app.active_scene, ExplorationScene)
+    assert pygame.display.get_caption()[0] == "Fenrigaard — Test Grounds"
+    app.active_scene.render(headless_display)
+    _key(app.active_scene, pygame.K_ESCAPE)
+    assert isinstance(app.active_scene, TavernScene)
+
+    app.data_dir = tmp_path
+    tavern = app.active_scene
+    app._open_test_map()
+    assert app.active_scene is tavern
+    assert "Cannot open the map" in tavern.status_message
+
+
+def test_game_app_escape_reaches_exploration_but_still_quits_elsewhere(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    escape = pygame.event.Event(pygame.KEYDOWN, {"key": pygame.K_ESCAPE})
+    app = GameApp(data_dir=DATA_DIR, assets_dir=PROJECT_ROOT / "assets")
+    seen: list[str] = []
+    frames = iter(range(10))
+
+    def fake_get() -> list[pygame.event.Event]:
+        frame = next(frames)
+        if frame == 0:
+            app._on_character_created(build_starter_party(app.game_data)[0])
+            app._open_test_map()
+        seen.append(type(app.active_scene).__name__)
+        return [escape]
+
+    monkeypatch.setattr(pygame.event, "get", fake_get)
+    app.run(max_frames=10)
+
+    # First Escape leaves the map; the second, in the tavern, quits.
+    assert seen == ["ExplorationScene", "TavernScene"]

@@ -48,6 +48,7 @@ class TavernScene:
         on_embark: Callable[[], None],
         on_new_hero: Callable[[], None],
         on_quick_skirmish: Callable[[], None] | None = None,
+        on_explore: Callable[[], None] | None = None,
         scene_art: SceneArtProvider | None = None,
         screen_size: tuple[int, int] = (1280, 720),
     ) -> None:
@@ -57,6 +58,7 @@ class TavernScene:
         self.on_embark = on_embark
         self.on_new_hero = on_new_hero
         self.on_quick_skirmish = on_quick_skirmish
+        self.on_explore = on_explore
         self.scene_art = scene_art
         self.screen_size = screen_size
 
@@ -69,6 +71,7 @@ class TavernScene:
 
         # Interactive rects rebuilt with layout
         self.new_hero_button_rect: pygame.Rect = pygame.Rect(0, 0, 0, 0)
+        self.explore_button_rect: pygame.Rect = pygame.Rect(0, 0, 0, 0)
         self.party_card_rects: dict[str, pygame.Rect] = {}
         self.dismiss_button_rects: dict[str, pygame.Rect] = {}
         self.roster_panel_rect: pygame.Rect = pygame.Rect(0, 0, 0, 0)
@@ -137,6 +140,10 @@ class TavernScene:
 
             if self.new_hero_button_rect.collidepoint(pos):
                 self.on_new_hero()
+                return
+
+            if self.on_explore is not None and self.explore_button_rect.collidepoint(pos):
+                self.on_explore()
                 return
 
             if self.long_rest_button_rect.collidepoint(pos):
@@ -266,6 +273,10 @@ class TavernScene:
         self.new_hero_button_rect = pygame.Rect(
             self._top_bar_rect.right - 138, top_y + 10, 126, 36
         )
+        if self.on_explore is not None:
+            self.explore_button_rect = pygame.Rect(
+                self.new_hero_button_rect.left - 178, top_y + 10, 166, 36
+            )
 
         content_top = top_y + top_h + 12
         bottom_h = 62
@@ -351,7 +362,9 @@ class TavernScene:
         )
         record_surf = self._font_body.render(record_text, True, _TEXT_PRIMARY)
         record_rect = pygame.Rect(
-            self.new_hero_button_rect.left - record_surf.get_width() - 40,
+            (self.explore_button_rect if self.on_explore else self.new_hero_button_rect).left
+            - record_surf.get_width()
+            - 40,
             bar.y + 12,
             record_surf.get_width() + 24,
             32,
@@ -360,12 +373,18 @@ class TavernScene:
         pygame.draw.rect(surface, _PANEL_BORDER, record_rect, width=1, border_radius=7)
         surface.blit(record_surf, (record_rect.x + 12, record_rect.y + 7))
 
+        # Temporary entry to the development map
+        if self.on_explore is not None:
+            self._draw_top_button(surface, self.explore_button_rect, "Explore Test Map")
+
         # New Hero button
-        btn = self.new_hero_button_rect
+        self._draw_top_button(surface, self.new_hero_button_rect, "New Hero")
+
+    def _draw_top_button(self, surface: pygame.Surface, btn: pygame.Rect, text: str) -> None:
         hovered = btn.collidepoint(self._hover_pos)
         pygame.draw.rect(surface, _BUTTON_HOVER if hovered else _BUTTON_BG, btn, border_radius=7)
         pygame.draw.rect(surface, _CYAN if hovered else _PANEL_BORDER, btn, width=1, border_radius=7)
-        lbl = self._font_body.render("New Hero", True, _TEXT_PRIMARY)
+        lbl = self._font_body.render(text, True, _TEXT_PRIMARY)
         surface.blit(lbl, (btn.centerx - lbl.get_width() // 2, btn.centery - lbl.get_height() // 2))
 
     def _draw_active_party_panel(self, surface: pygame.Surface) -> None:
