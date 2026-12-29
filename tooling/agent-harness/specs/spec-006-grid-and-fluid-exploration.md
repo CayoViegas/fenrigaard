@@ -3,7 +3,7 @@
 - **Identifier:** `spec-006`
 - **Title:** Unified Grid, Map Data, Camera, and Fluid Exploration
 - **Mode:** `full` — New core systems (grid, pathfinding, exploration) and a new data schema (maps) that later combat and dungeon work build on.
-- **Status:** `Draft`
+- **Status:** `Complete` (explicitly approved and completed on 2026-12-29)
 
 ---
 
@@ -118,5 +118,5 @@ Illustrative map shape (final field names are set during implementation):
 
 - Combat on the grid, line of sight, fog of war, cover effects, falling damage, ground effects.
 - Enemies on the map.
-- Portrait-and-textbox dialogue, the walkable tavern, the fixed four-class party, hidden classes, and moving the journey onto maps (to be covered by a follow-up world integration spec).
+- Portrait-and-textbox dialogue, the walkable tavern, the fixed four-class party, hidden classes, and moving the journey onto maps (planned as `spec-007`, world integration).
 - Final art, lighting, audio, LDtk, save/load.

@@ -3,25 +3,31 @@
 from __future__ import annotations
 
 import random
+import sys
 from pathlib import Path
 from typing import Protocol
 
 import pygame
 
 from fenrigaard.core.events import JourneyState
+from fenrigaard.core.exploration import ExplorationState
 from fenrigaard.core.models import CombatOutcome, Combatant, CombatState, GameData
 from fenrigaard.core.party import CampaignState, create_campaign
 from fenrigaard.data_loader.loader import load_game_data
+from fenrigaard.data_loader.map_loader import load_map
 from fenrigaard.ui.assets import AssetProvider
 from fenrigaard.ui.char_creation_scene import CharCreationScene
+from fenrigaard.ui.character_sprites import CharacterSprites
 from fenrigaard.ui.combat_scene import CombatScene
 from fenrigaard.ui.event_scene import EventScene
+from fenrigaard.ui.exploration_scene import ExplorationScene
 from fenrigaard.ui.scene_art import SceneArtProvider
 from fenrigaard.ui.tavern_scene import TavernScene
 
 _DEFAULT_WINDOW_SIZE: tuple[int, int] = (1280, 720)
 _TARGET_FPS: int = 60
 _MAX_DT: float = 0.1
+_TEST_MAP_ID: str = "test_grounds"
 
 
 class _Scene(Protocol):
@@ -95,10 +101,33 @@ class GameApp:
             on_embark=self._on_embark_journey,
             on_quick_skirmish=self._on_quick_skirmish,
             on_new_hero=self._open_char_creation,
+            on_explore=self._open_test_map,
             scene_art=self.scene_art,
             screen_size=self.window_size,
         )
         pygame.display.set_caption("Fenrigaard — The Hearthstone Tavern")
+
+    def _open_test_map(self) -> None:
+        """Temporary entry to the development map; the map is reloaded on each visit."""
+        assert self.assets is not None and self.campaign is not None
+        try:
+            map_data = load_map(self.data_dir, _TEST_MAP_ID)
+            state = ExplorationState(map_data)
+        except ValueError as exc:
+            print(f"Cannot open map '{_TEST_MAP_ID}': {exc}", file=sys.stderr)
+            if isinstance(self.active_scene, TavernScene):
+                self.active_scene.set_status(f"Cannot open the map: {exc}", (224, 86, 86), 8.0)
+            return
+        self.active_scene = ExplorationScene(
+            state,
+            map_data,
+            self.campaign,
+            self.assets,
+            CharacterSprites(self.assets_dir),
+            on_leave=self._open_tavern,
+            screen_size=self.window_size,
+        )
+        pygame.display.set_caption(f"Fenrigaard — {map_data.name}")
 
     def _on_embark_journey(self) -> None:
         assert self.game_data is not None and self.campaign is not None
@@ -190,7 +219,11 @@ class GameApp:
                     if event.type == pygame.QUIT:
                         running = False
                         break
-                    if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+                    if (
+                        event.type == pygame.KEYDOWN
+                        and event.key == pygame.K_ESCAPE
+                        and not getattr(self.active_scene, "handles_escape", False)
+                    ):
                         running = False
                         break
                     if self.active_scene is not None:
