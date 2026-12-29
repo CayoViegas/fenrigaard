@@ -1,8 +1,10 @@
-# Agent Harness — `dnd-2d` (`pygame-ce` RPG)
+# Agent Harness — Fenrigaard (`pygame-ce` RPG)
 
-Spec-driven agent harness adapted for **Antigravity** and a **2D turn-based RPG built with Python and `pygame-ce`**, focused on a functional and highly extensible prototype (data-driven story, encounters, items, and enemies).
+Spec-driven agent harness for **Claude Code** and **Antigravity**, built for a **2D turn-based RPG built with Python and `pygame-ce`**, focused on a functional and highly extensible prototype (data-driven story, encounters, items, and enemies).
 
 ## Daily Workflow
+
+The `/harness-*` commands work the same in both runtimes. Runtime adapters are listed in [`AGENTS.md`](AGENTS.md#supported-runtimes).
 
 1. **Create spec + proposed plan**
    - `/harness-spec-create <what you want>` or `harness spec create <what you want>`
@@ -22,7 +24,7 @@ Spec-driven agent harness adapted for **Antigravity** and a **2D turn-based RPG 
 | Aspect | `lite` (default for contained / iterative work) | `full` (core systems & architecture) |
 |---|---|---|
 | **When to use** | UI/HUD tweaks, balancing, visual polish, bugfixes, adding enemies/items/story using existing schemas (1–3 files). | Turn/combat engine, grid/pathfinding, dialogue/story engine, new data schemas, save/load, multi-module refactors. |
-| **Execution** | Direct single-pass execution by `spec-implementer`. | Orchestrated via subagents (`invoke_subagent`): `task-coder` → `qa-reviewer` → `spec-auditor`. |
+| **Execution** | Direct single-pass execution by `spec-implementer`. | Orchestrated via independent subagents: `task-coder` → `qa-reviewer` → `spec-auditor`. |
 | **Artifacts** | Spec file only (with `## Delivery & Verification` appended). | Spec + Plan + Tasks + QA + Audit + Completion Report under `tooling/agent-harness/`. |
 
 ---

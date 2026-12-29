@@ -1,4 +1,4 @@
-# Agent Harness Bootstrap
+# Fenrigaard — Agent Harness Bootstrap
 
 Harness root: `.agent-harness`
 Artifact root: `tooling/agent-harness`
@@ -11,9 +11,23 @@ Do not create root-level `specs/`, `tasks/`, `plans/`, `qa/`, `research/`, `audi
 
 ## Project Context
 
-This repository is a **2D turn-based RPG built with Python and `pygame-ce`**, designed as a functional and highly extensible prototype (especially for expanding story, encounters, items, and enemies through data).
+This repository is **Fenrigaard**, a **2D turn-based RPG built with Python and `pygame-ce`**, designed as a functional and highly extensible prototype (especially for expanding story, encounters, items, and enemies through data).
 
-Runtime: **Antigravity** (using `.agents/rules/harness.md`, `.agents/skills/`, and native subagents via `invoke_subagent`).
+The repository was formerly called `dnd-2d`; the Python package is still `dnd2d`.
+
+## Supported Runtimes
+
+The harness runs on **Claude Code** and **Antigravity**. Everything under `.agent-harness/` is runtime-neutral and is the single source of truth. Each runtime only has thin adapters that point back here; never copy harness rules into an adapter.
+
+| Concept | Claude Code | Antigravity |
+|---|---|---|
+| Entry point | `CLAUDE.md` | `.agents/rules/harness.md` |
+| Workflow commands (`/harness-*`) | `.claude/skills/` | `.agents/skills/` |
+| Spawn an independent subagent | `Agent` tool, using the role's definition in `.claude/agents/` | `invoke_subagent`, passing the role's agent file |
+
+Wherever harness files say **spawn a subagent**, use the row above for the active runtime. When adding or renaming a workflow, update both adapter sets.
+
+Artifacts are shared: a spec started in one runtime may be continued in the other. Read the spec `Status` and existing artifacts before resuming.
 
 ## Global Repository Rules
 
@@ -48,7 +62,7 @@ Use `full` for:
 1. `create-spec.md` drafts the spec (including a high-level **Proposed Plan**) in `Draft`.
 2. Optional: `review-spec.md` independently reviews the spec if requested by the user.
 3. User reviews, requests updates via `update-spec.md` if needed, and explicitly approves (`Draft → Approved`).
-4. `implement-spec.md` creates a plan and small tasks, and delegates independent roles via Antigravity subagents (`invoke_subagent`):
+4. `implement-spec.md` creates a plan and small tasks, and spawns independent subagents for these roles:
    - `spec-researcher` (only when genuine uncertainty exists)
    - `task-coder` (per task)
    - `qa-reviewer` (independent verification per task)
@@ -74,8 +88,8 @@ On explicit approval of a draft spec (e.g., `harness spec approve <spec-id>` or 
 ## Role Boundaries & Delegation
 
 - In **`lite` mode**, `implement-spec.md` is authorized to plan, code, test, and record verification directly without spawning separate roles.
-- In **`full` mode**, each workflow runs under one active role, and `implement-spec.md` coordinates only — it must spawn independent subagents (`invoke_subagent`) for `spec-researcher`, `task-coder`, `qa-reviewer`, and `spec-auditor`.
-- When delegating via `invoke_subagent`, pass the subagent its role definition path, required skill paths, state machine path, relevant spec/task context, and exact expected output artifact path.
+- In **`full` mode**, each workflow runs under one active role, and `implement-spec.md` coordinates only — it must spawn independent subagents for `spec-researcher`, `task-coder`, `qa-reviewer`, and `spec-auditor`.
+- When spawning a subagent, pass the subagent its role definition path, required skill paths, state machine path, relevant spec/task context, and exact expected output artifact path.
 - Never self-approve a `full` spec or task. If spawning is unavailable in the active runtime during a `full` workflow, stop and report a handoff containing:
   - active role
   - required role & agent file

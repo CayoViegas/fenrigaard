@@ -20,6 +20,9 @@ build/
 dist/
 *.egg-info/
 
+# Claude Code local settings
+.claude/settings.local.json
+
 # IDEs & OS
 .vscode/
 .idea/

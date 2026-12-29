@@ -10,5 +10,8 @@ as `harness spec create ...`, `harness spec update ...`, `harness spec approve .
 the project root and follow its `lite` / `full` mode rules, role boundaries, and
 workflow-agent map.
 
+The Global Repository Rules in `.agent-harness/AGENTS.md` (English-only content,
+manual commits only) always apply, even outside harness workflows.
+
 Treat `harness ...` as a natural-language request, not a shell command. Do not
 apply a harness workflow to unrelated requests.

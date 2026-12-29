@@ -62,7 +62,7 @@ Load the coding/verification skills from `.agent-harness/skills/skill-assignment
 
 ## Full Mode Workflow (Orchestrated Execution with Independent Checks)
 
-In `full` mode, you act as **coordinator only**. Do not write production code, perform task QA, or perform final audit yourself. Delegate via Antigravity subagents (`invoke_subagent`).
+In `full` mode, you act as **coordinator only**. Do not write production code, perform task QA, or perform final audit yourself. Delegate by spawning independent subagents, using the runtime's mechanism listed in `.agent-harness/AGENTS.md` (Supported Runtimes).
 
 Required delegation in `full` mode:
 - research work (only if genuine uncertainty exists) → spawn `spec-researcher` (`research-spec.md`)
@@ -76,19 +76,19 @@ Required delegation in `full` mode:
    `tooling/agent-harness/plans/plan-<id>-<slug>.md`
 3. If unresolved research is needed:
    - create `tooling/agent-harness/research/research-<id>-<slug>.md` (status `Requested`)
-   - spawn `spec-researcher` via `invoke_subagent`
+   - spawn `spec-researcher`
    - update the plan from completed findings
 4. Create small, outcome-oriented task artifacts:
    `tooling/agent-harness/tasks/task-<id>-<slug>.md`
    (Each task clearly marks whether it involves pure logic requiring `pytest` TDD, Pygame presentation requiring smoke + playtest verification, or both.)
 5. For each ready task (independent tasks touching disjoint files may run in parallel):
-   - spawn `task-coder` via `invoke_subagent` with: `.agent-harness/agents/code-task.md`, `.agent-harness/state/state-machine.md`, `.agent-harness/skills/skill-assignment.md`, required skill files, the task artifact path, and relevant spec/research sections
+   - spawn `task-coder` with: `.agent-harness/agents/code-task.md`, `.agent-harness/state/state-machine.md`, `.agent-harness/skills/skill-assignment.md`, required skill files, the task artifact path, and relevant spec/research sections
    - wait for `task-coder` output
-   - spawn `qa-reviewer` via `invoke_subagent` with: `.agent-harness/agents/review-task.md`, `.agent-harness/state/state-machine.md`, `.agent-harness/skills/skill-assignment.md`, required skill files, the task artifact, changed files, and verification evidence; expected output: `tooling/agent-harness/qa/qa-task-<id>-<slug>.md`
+   - spawn `qa-reviewer` with: `.agent-harness/agents/review-task.md`, `.agent-harness/state/state-machine.md`, `.agent-harness/skills/skill-assignment.md`, required skill files, the task artifact, changed files, and verification evidence; expected output: `tooling/agent-harness/qa/qa-task-<id>-<slug>.md`
    - if QA rejects (`QA → In Progress`), send findings back to `task-coder` to resolve and re-run `qa-reviewer`
 6. After all tasks pass QA:
    - update spec `Status` to `QA`
-   - spawn `spec-auditor` via `invoke_subagent` with the spec, plan, tasks, and QA artifacts; expected output: `tooling/agent-harness/audits/audit-spec-<id>-<slug>.md`
+   - spawn `spec-auditor` with the spec, plan, tasks, and QA artifacts; expected output: `tooling/agent-harness/audits/audit-spec-<id>-<slug>.md`
 7. If audit passes:
    - write `tooling/agent-harness/completion/completion-<id>-<slug>.md` (referencing all QA/audit artifacts and including a consolidated **Playtest Checklist** for any Pygame visual/UI/input behavior)
    - update spec `Status` to `Complete`
@@ -108,4 +108,4 @@ QA artifacts must be produced by `qa-reviewer`; audit artifacts must be produced
 - Do not write production code or modify implementation files yourself.
 - Do not perform research, QA, or audit yourself.
 - Do not skip QA or audit.
-- If `invoke_subagent` is unavailable in the active runtime, stop and report a structured handoff (active role, required role, agent file, input artifact, expected output artifact, next command).
+- If subagent spawning is unavailable in the active runtime, stop and report a structured handoff (active role, required role, agent file, input artifact, expected output artifact, next command).

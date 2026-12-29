@@ -208,7 +208,7 @@ Requested -> In Progress -> Complete
 
 # Parallel Work (`full` Mode)
 
-Tasks may execute in parallel via `invoke_subagent` only when:
+Tasks may execute in parallel in separate subagents only when:
 - They do not depend on each other.
 - They do not modify the same files.
 - They do not require the same unresolved research.
