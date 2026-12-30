@@ -42,8 +42,8 @@
   ],
   "spawn": [2, 8],
   "npcs": [
-    {"id": "goblin_lookout", "name": "Goblin Lookout", "sprite_id": "goblin", "position": [10, 6], "waypoints": [], "message": "Drop your coin pouches, tall-folk!", "event": {"event_id": "forest_crossroads", "node_id": "crossroads_start"}, "hide_after_event": "forest_crossroads", "aggro_radius": 1},
-    {"id": "goblin_raider", "name": "Goblin Raider", "sprite_id": "goblin", "position": [10, 10], "waypoints": [], "message": "Yellow eyes follow your every step.", "event": {"event_id": "forest_crossroads", "node_id": "crossroads_start"}, "hide_after_event": "forest_crossroads", "aggro_radius": 1}
+    {"id": "goblin_lookout", "name": "Goblin Lookout", "sprite_id": "goblin", "position": [10, 7], "waypoints": [], "message": "Drop your coin pouches, tall-folk!", "event": {"event_id": "forest_crossroads", "node_id": "crossroads_start"}, "hide_after_event": "forest_crossroads", "aggro_radius": 1},
+    {"id": "goblin_raider", "name": "Goblin Raider", "sprite_id": "goblin", "position": [10, 9], "waypoints": [], "message": "Yellow eyes follow your every step.", "event": {"event_id": "forest_crossroads", "node_id": "crossroads_start"}, "hide_after_event": "forest_crossroads", "aggro_radius": 1}
   ],
   "triggers": [
     {"id": "crossroads_ambush_7", "position": [12, 7], "once": true, "event": {"event_id": "forest_crossroads", "node_id": "crossroads_start"}},
