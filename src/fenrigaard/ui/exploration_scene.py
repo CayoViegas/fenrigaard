@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from math import sqrt
 
 import pygame
 
@@ -16,6 +17,7 @@ from fenrigaard.core.exploration import (
     ExitRequest,
     ExplorationState,
     InteractionRequest,
+    NpcMove,
     StepRequest,
     StepResult,
 )
@@ -31,6 +33,8 @@ Color = tuple[int, int, int]
 TILE_SIZE = 32
 WORLD_SCALE = 2
 STEP_DURATION = 0.17
+# Out of combat a diagonal covers more ground, so it takes proportionally longer.
+DIAGONAL_STEP_DURATION = STEP_DURATION * sqrt(2)
 # Wait before the first step from standstill, so two keys pressed together read as a diagonal.
 _KEY_GRACE = 0.04
 _MAX_DT = 0.1
@@ -95,13 +99,16 @@ class _Actor:
     end: Position
     facing: str = "down"
     elapsed: float = STEP_DURATION
+    duration: float = STEP_DURATION
 
     @property
     def is_moving(self) -> bool:
-        return self.elapsed < STEP_DURATION
+        return self.elapsed < self.duration
 
     def begin_step(self, start: Position, end: Position, elapsed: float) -> None:
         self.start, self.end, self.elapsed = start, end, elapsed
+        diagonal = start[0] != end[0] and start[1] != end[1]
+        self.duration = DIAGONAL_STEP_DURATION if diagonal else STEP_DURATION
         self.face(end[0] - start[0], end[1] - start[1])
 
     def face(self, dx: int, dy: int) -> None:
@@ -113,7 +120,7 @@ class _Actor:
 
     def pixel(self) -> tuple[int, int]:
         """Top-left of the drawn tile position, in world pixels."""
-        t = min(1.0, self.elapsed / STEP_DURATION)
+        t = min(1.0, self.elapsed / self.duration)
         return (
             round((self.start[0] + (self.end[0] - self.start[0]) * t) * TILE_SIZE),
             round((self.start[1] + (self.end[1] - self.start[1]) * t) * TILE_SIZE),
@@ -158,6 +165,7 @@ class ExplorationScene:
         self._route: list[Position] = []
         self._target_npc: str | None = None
         self._pending: list[InteractionRequest | StepRequest] = []
+        self._approach: list[NpcMove] = []
         self._walk_time = 0.0
         self.portrait_rects: list[pygame.Rect] = []
 
@@ -216,6 +224,7 @@ class ExplorationScene:
         """Catch up after the state changed outside the map, such as a resolved event."""
         self.stop()
         self._pending.clear()
+        self._approach.clear()
         positions = self.state.npc_positions
         self._npcs = {key: actor for key, actor in self._npcs.items() if key in positions}
         for actor, tile in [
@@ -224,6 +233,7 @@ class ExplorationScene:
         ]:
             if actor.end != tile:
                 actor.begin_step(tile, tile, STEP_DURATION)
+                actor.elapsed = actor.duration
         self._follow_leader()
 
     # -- input ------------------------------------------------------------
@@ -290,6 +300,8 @@ class ExplorationScene:
     def update(self, dt: float) -> None:
         dt = max(0.0, min(float(dt), _MAX_DT))
         if self._pending and not self._leader.is_moving:
+            if self._advance_approach(dt):
+                return
             self.on_request(self._pending.pop(0))
             return
         was_moving = self._leader.is_moving
@@ -301,11 +313,29 @@ class ExplorationScene:
             self._grace = max(0.0, self._grace - dt)
         if not self._leader.is_moving and self._grace == 0.0:
             # Carry the overshoot into the next step so held movement never pauses.
-            leftover = self._leader.elapsed - STEP_DURATION if was_moving else 0.0
+            leftover = self._leader.elapsed - self._leader.duration if was_moving else 0.0
             self._start_next_step(min(leftover, _MAX_DT))
 
         self._walk_time = self._walk_time + dt if self._leader.is_moving else 0.0
         self._follow_leader()
+
+    def _advance_approach(self, dt: float) -> bool:
+        """Animate a foe walking up to the leader; True while it is still on its way."""
+        walking = [actor for actor in self._npcs.values() if actor.is_moving]
+        for actor in walking:
+            actor.elapsed += dt
+        self._walk_time += dt
+        if any(actor.is_moving for actor in self._npcs.values()):
+            return True
+        if not self._approach:
+            return False
+        move = self._approach.pop(0)
+        actor = self._npcs[move.npc_id]
+        actor.begin_step(move.start, move.end, 0.0)
+        if not self._approach:
+            x, y = self.state.leader_position
+            self._leader.face(move.end[0] - x, move.end[1] - y)
+        return True
 
     def _start_next_step(self, elapsed: float) -> None:
         """Begin the next step from the held keys or the click route, if there is one."""
@@ -368,6 +398,7 @@ class ExplorationScene:
         self._leader.begin_step(self._leader.end, self.state.leader_position, elapsed)
         for move in result.npc_moves:
             self._npcs[move.npc_id].begin_step(move.start, move.end, elapsed)
+        self._approach.extend(result.approach)
         if result.requests:
             self._pending.extend(result.requests)
             self.stop()

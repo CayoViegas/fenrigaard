@@ -69,6 +69,8 @@ class StepResult:
     moved: bool
     npc_moves: tuple[NpcMove, ...] = ()
     requests: tuple[StepRequest, ...] = ()
+    # Steps of a hostile NPC walking up to the leader, in order, after this step.
+    approach: tuple[NpcMove, ...] = ()
 
 
 @dataclass
@@ -160,11 +162,60 @@ class ExplorationState:
         self.grid.move(self.leader_position, target)
         self.leader_position = target
         self.tick += 1
+        npc_moves = self._advance_patrols()
+        requests = self._enter_triggers(target) + self._enter_exits(target)
+        approach: tuple[NpcMove, ...] = ()
+        if not any(isinstance(request, (EventRequest, ExitRequest)) for request in requests):
+            approach, confrontation = self._approach_leader()
+            requests += confrontation
         return StepResult(
-            moved=True,
-            npc_moves=self._advance_patrols(),
-            requests=self._enter_triggers(target) + self._enter_exits(target),
+            moved=True, npc_moves=npc_moves, requests=requests, approach=approach
         )
+
+    def _approach_leader(self) -> tuple[tuple[NpcMove, ...], tuple[EventRequest, ...]]:
+        """Walk the nearest hostile NPC that noticed the leader up to them.
+
+        It notices within `aggro_radius` tiles, if the way there is not much longer than
+        that, so a wall in between hides the leader.
+        """
+        spotters: list[tuple[int, NpcDef, list[Position]]] = []
+        for npc in self._npcs.values():
+            event = npc.event
+            if event is None or event.event_id in self.resolved_events:
+                continue
+            if chebyshev(self.leader_position, self._npc_positions[npc.id]) > npc.aggro_radius:
+                continue
+            route = self._route_to_leader(npc.id)
+            if route is not None and len(route) <= npc.aggro_radius + 2:
+                spotters.append((len(route), npc, route))
+        if not spotters:
+            return (), ()
+
+        _, npc, route = min(spotters, key=lambda spotter: spotter[0])
+        moves: list[NpcMove] = []
+        for tile in route:
+            start = self._npc_positions[npc.id]
+            self.grid.move(start, tile)
+            self._npc_positions[npc.id] = tile
+            moves.append(NpcMove(npc.id, start, tile))
+        self._patrols[npc.id] = _Patrol(approach=[], loop=[])
+        assert npc.event is not None
+        request = EventRequest(npc.event.event_id, npc.event.node_id, npc.id, npc.name)
+        return tuple(moves), (request,)
+
+    def _route_to_leader(self, npc_id: str) -> list[Position] | None:
+        """Shortest way to a tile beside the leader; empty if already there, else None."""
+        if self._is_adjacent(npc_id):
+            return []
+        x, y = self.leader_position
+        start = self._npc_positions[npc_id]
+        routes = [
+            find_path(self.grid, start, (x + dx, y + dy))
+            for dy in (-1, 0, 1)
+            for dx in (-1, 0, 1)
+            if dx or dy
+        ]
+        return min((route for route in routes if route), key=len, default=None)
 
     def path_to(self, goal: Position) -> list[Position]:
         """Cheapest route for the leader to `goal`, or an empty list."""

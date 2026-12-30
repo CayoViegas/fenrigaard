@@ -38,8 +38,8 @@
   ],
   "spawn": [2, 7],
   "npcs": [
-    {"id": "gatekeeper", "name": "Raider Gatekeeper", "sprite_id": "raider", "position": [15, 6], "waypoints": [], "message": "State your business or turn back.", "event": {"event_id": "cavern_gate", "node_id": "gate_start"}, "hide_after_event": "cavern_gate"},
-    {"id": "gate_raider", "name": "Armed Raider", "sprite_id": "raider", "position": [15, 9], "waypoints": [], "message": "The raider rests a hand on a notched axe.", "event": {"event_id": "cavern_gate", "node_id": "gate_start"}, "hide_after_event": "cavern_gate"}
+    {"id": "gatekeeper", "name": "Raider Gatekeeper", "sprite_id": "raider", "position": [15, 6], "waypoints": [], "message": "State your business or turn back.", "event": {"event_id": "cavern_gate", "node_id": "gate_start"}, "hide_after_event": "cavern_gate", "aggro_radius": 1},
+    {"id": "gate_raider", "name": "Armed Raider", "sprite_id": "raider", "position": [15, 9], "waypoints": [], "message": "The raider rests a hand on a notched axe.", "event": {"event_id": "cavern_gate", "node_id": "gate_start"}, "hide_after_event": "cavern_gate", "aggro_radius": 1}
   ],
   "triggers": [
     {"id": "portcullis_7", "position": [16, 7], "once": true, "event": {"event_id": "cavern_gate", "node_id": "gate_start"}},

@@ -23,7 +23,8 @@ class NpcDef:
     """A non-player character as authored: where it starts, patrols, says, and offers.
 
     `event` runs before `service` or `message` until it is resolved. The NPC leaves the
-    map once `hide_after_event` is resolved.
+    map once `hide_after_event` is resolved. With an `aggro_radius`, it walks up to a
+    leader who comes that close and starts its event.
     """
 
     id: str
@@ -35,6 +36,7 @@ class NpcDef:
     event: EventRef | None = None
     hide_after_event: str | None = None
     service: str | None = None
+    aggro_radius: int = 0
 
 
 @dataclass(frozen=True)

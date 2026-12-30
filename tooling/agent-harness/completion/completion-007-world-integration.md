@@ -35,3 +35,9 @@ Tasks 015 (HP revealed during a roll) and 016 (movement key stuck after a messag
 - The innkeeper's long rest cannot be declined.
 - A trigger with both a message and an event would repeat the message until the event resolves (no shipped map has one).
 - The error for a playable class without a companion is untested.
+
+## Post-Completion Adjustments (user playtest, 2026-12-30)
+Made directly, without subagent review.
+- Diagonal steps take √2 times longer while exploring.
+- NPCs with `aggro_radius` (optional, needs an `event`) walk up to a leader who comes close and start the event; the chokepoint triggers remain as a fallback.
+- Tests: `tests/test_approach.py`, `tests/test_exploration_motion.py`. `python -m pytest`: 355 passed.

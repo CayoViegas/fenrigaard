@@ -240,9 +240,19 @@ def _parse_npcs(raw: dict[str, Any], grid: GridMap, context: str) -> tuple[NpcDe
             event=_parse_event_ref(item, ctx),
             hide_after_event=_optional_str(item, "hide_after_event", ctx),
             service=_parse_service(item, ctx),
+            aggro_radius=_parse_aggro_radius(item, ctx),
         )
         for npc_id, ctx, item in _parse_entries(raw, "npcs", "npc", context)
     )
+
+
+def _parse_aggro_radius(item: dict[str, Any], context: str) -> int:
+    radius = item.get("aggro_radius", 0)
+    if type(radius) is not int or radius < 0:
+        raise ValueError(f"'aggro_radius' must be a non-negative integer in {context}.")
+    if radius and item.get("event") is None:
+        raise ValueError(f"'aggro_radius' needs an 'event' in {context}.")
+    return radius
 
 
 def _optional_str(obj: dict[str, Any], key: str, context: str) -> str | None:
