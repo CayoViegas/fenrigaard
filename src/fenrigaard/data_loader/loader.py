@@ -229,6 +229,9 @@ def _load_classes(data_dir: Path, actions: dict[str, Action]) -> dict[str, Chara
         cls_ctx = f"class '{class_id}'"
         name = _require_str(item, "name", cls_ctx)
         sprite_id = _require_str(item, "sprite_id", cls_ctx)
+        playable = item.get("playable")
+        if not isinstance(playable, bool):
+            raise ValueError(f"Field 'playable' in {cls_ctx} must be a boolean.")
         hit_die = _require_int(item, "hit_die", cls_ctx, min_value=4)
         base_ac = _require_int(item, "base_ac", cls_ctx, min_value=1)
 
@@ -262,6 +265,7 @@ def _load_classes(data_dir: Path, actions: dict[str, Action]) -> dict[str, Chara
             proficient_abilities=proficient_abilities,
             action_ids=tuple(action_ids),
             description=str(item.get("description", "")),
+            playable=playable,
         )
     return classes
 
@@ -600,6 +604,10 @@ def _load_events(
             if not isinstance(is_terminal, bool):
                 raise ValueError(f"Field 'is_terminal' in {node_ctx} must be a boolean.")
 
+            backdrop = n_item.get("backdrop", False)
+            if not isinstance(backdrop, bool):
+                raise ValueError(f"Field 'backdrop' in {node_ctx} must be a boolean.")
+
             raw_choices = n_item.get("choices", [])
             if not isinstance(raw_choices, list):
                 raise ValueError(f"Field 'choices' in {node_ctx} must be a list.")
@@ -718,6 +726,7 @@ def _load_events(
                 choices=tuple(choices),
                 speaker=speaker,
                 is_terminal=is_terminal,
+                backdrop=backdrop,
             )
 
         events[ev_id] = NarrativeEvent(

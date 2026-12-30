@@ -1,4 +1,4 @@
-"""Unit tests for pure-Python campaign and Tavern party management."""
+"""Unit tests for pure-Python campaign and party management."""
 
 from __future__ import annotations
 
@@ -34,19 +34,31 @@ def _make_campaign(game_data: GameData, class_id: str = "fighter") -> CampaignSt
     return create_campaign(player, game_data)
 
 
-class TestCampaignCreationAndTavernRoster:
-    def test_create_campaign_excludes_players_class_from_tavern(self, game_data: GameData) -> None:
-        campaign = _make_campaign(game_data, class_id="wizard")
+class TestCampaignCreation:
+    @pytest.mark.parametrize("leader_class", ["fighter", "rogue", "wizard", "cleric"])
+    def test_create_campaign_builds_fixed_party_of_four(
+        self, game_data: GameData, leader_class: str
+    ) -> None:
+        campaign = _make_campaign(game_data, class_id=leader_class)
 
-        assert len(campaign.active_party) == 1
-        assert campaign.active_party[0].id == "player"
-        assert len(campaign.tavern_companions) == 11
-        assert all(c.class_id != "wizard" for c in campaign.tavern_companions)
-        assert len({c.class_id for c in campaign.tavern_companions}) == 11
+        assert len(campaign.active_party) == MAX_PARTY_SIZE
+        assert campaign.active_party[0] is campaign.player
+        assert {m.class_id for m in campaign.active_party} == {
+            "fighter",
+            "rogue",
+            "wizard",
+            "cleric",
+        }
+        assert campaign.playable_classes == {"fighter", "rogue", "wizard", "cleric"}
         assert campaign.victories == 0
         assert campaign.defeats == 0
         assert campaign.story_flags == set()
-        assert campaign.can_embark() is False
+        assert campaign.can_embark() is True
+
+    def test_rogue_leader_replaces_the_rogue_companion(self, game_data: GameData) -> None:
+        campaign = _make_campaign(game_data, class_id="rogue")
+
+        assert [m.name for m in campaign.active_party] == ["Tav", "Aldric", "Lyra", "Bram"]
 
     def test_story_flags_are_isolated_per_campaign(self, game_data: GameData) -> None:
         c1 = _make_campaign(game_data, class_id="fighter")
@@ -57,67 +69,20 @@ class TestCampaignCreationAndTavernRoster:
         assert "knows_ambush_spot" not in c2.story_flags
 
 
-class TestRecruitDismissAndFullPartyGate:
-    def test_cannot_embark_until_party_is_full_four_of_four(self, game_data: GameData) -> None:
+class TestFullPartyGate:
+    def test_combat_party_requires_four_members(self, game_data: GameData) -> None:
         campaign = _make_campaign(game_data)
+        campaign.active_party.pop()
 
         assert MAX_PARTY_SIZE == 4
         assert campaign.can_embark() is False
-        with pytest.raises(ValueError, match="full|4"):
-            campaign.prepare_combat_party()
-
-        # Recruit 3 companions to reach 4/4
-        to_recruit = [c.id for c in campaign.tavern_companions[:3]]
-        for idx, cid in enumerate(to_recruit, start=2):
-            recruited = campaign.recruit_companion(cid)
-            assert recruited.id == cid
-            assert len(campaign.active_party) == idx
-            assert campaign.can_embark() is (idx == 4)
-
-        assert len(campaign.tavern_companions) == 8
-        assert campaign.can_embark() is True
-
-        # Cannot recruit a 5th member
-        fourth_id = campaign.tavern_companions[0].id
         with pytest.raises(ValueError, match="full"):
-            campaign.recruit_companion(fourth_id)
-
-    def test_recruit_rejects_unknown_or_already_recruited(self, game_data: GameData) -> None:
-        campaign = _make_campaign(game_data)
-        first_id = campaign.tavern_companions[0].id
-        campaign.recruit_companion(first_id)
-
-        with pytest.raises(ValueError, match="already"):
-            campaign.recruit_companion(first_id)
-
-        with pytest.raises(ValueError, match="not found"):
-            campaign.recruit_companion("nonexistent_companion")
-
-    def test_dismiss_returns_companion_to_tavern_and_protects_player(
-        self, game_data: GameData
-    ) -> None:
-        campaign = _make_campaign(game_data)
-        first_id = campaign.tavern_companions[0].id
-        campaign.recruit_companion(first_id)
-
-        with pytest.raises(ValueError, match="player"):
-            campaign.dismiss_companion(campaign.player.id)
-
-        dismissed = campaign.dismiss_companion(first_id)
-        assert dismissed.id == first_id
-        assert len(campaign.active_party) == 1
-        assert any(c.id == first_id for c in campaign.tavern_companions)
-
-        with pytest.raises(ValueError, match="not in the active party"):
-            campaign.dismiss_companion(first_id)
+            campaign.prepare_combat_party()
 
 
 class TestLongRestAndCombatSync:
     def test_long_rest_restores_hp_and_clears_temp_ac_bonus(self, game_data: GameData) -> None:
         campaign = _make_campaign(game_data)
-        for comp in list(campaign.tavern_companions[:3]):
-            campaign.recruit_companion(comp.id)
-
         for member in campaign.active_party:
             member.hp = 1
             member.temp_ac_bonus = 3
@@ -130,9 +95,6 @@ class TestLongRestAndCombatSync:
 
     def test_prepare_combat_party_returns_isolated_copies(self, game_data: GameData) -> None:
         campaign = _make_campaign(game_data)
-        for comp in list(campaign.tavern_companions[:3]):
-            campaign.recruit_companion(comp.id)
-
         combat_party = campaign.prepare_combat_party()
         assert len(combat_party) == 4
         assert [c.id for c in combat_party] == [c.id for c in campaign.active_party]
@@ -148,9 +110,6 @@ class TestLongRestAndCombatSync:
         self, game_data: GameData
     ) -> None:
         campaign = _make_campaign(game_data)
-        for comp in list(campaign.tavern_companions[:3]):
-            campaign.recruit_companion(comp.id)
-
         combat_party = campaign.prepare_combat_party()
         enemies = roll_encounter(game_data, random.Random(7))
         state = start_combat(combat_party, enemies, game_data, random.Random(7))
@@ -166,7 +125,7 @@ class TestLongRestAndCombatSync:
         assert campaign.victories == 1
         assert campaign.defeats == 0
         assert campaign.active_party[0].hp == 3
-        assert campaign.active_party[1].hp == 1  # stabilized on return to Tavern
+        assert campaign.active_party[1].hp == 1  # stabilized after the fight
         assert campaign.active_party[1].temp_ac_bonus == 0
 
         # Simulate defeat

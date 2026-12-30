@@ -10,7 +10,11 @@ import pytest
 
 from fenrigaard.core.grid import Cover, GridMap, Position
 from fenrigaard.core.pathfinding import find_path
-from fenrigaard.data_loader.map_loader import load_map
+from fenrigaard.core.maps import EventRef, ExitDef
+from fenrigaard.core.models import EventNode, NarrativeEvent
+from fenrigaard.data_loader.loader import load_game_data
+from fenrigaard.data_loader.map_loader import load_map, load_maps
+from map_fixtures import load_fixture_map
 
 DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 
@@ -208,15 +212,135 @@ def test_rejects_missing_and_malformed_files(tmp_path: Path) -> None:
         _load(tmp_path, [])
 
 
-# --- Shipped test map ---------------------------------------------------------
+# --- Exits, events, services ----------------------------------------------------
+
+
+def _events() -> dict[str, NarrativeEvent]:
+    node = EventNode(id="start", title="T", art_id="a", text="x", is_terminal=True)
+    return {"rumors": NarrativeEvent("rumors", "R", "start", {"start": node})}
+
+
+def _linked_map() -> dict[str, Any]:
+    raw = _map()
+    raw["npcs"][0].update(
+        event={"event_id": "rumors", "node_id": "start"},
+        hide_after_event="rumors",
+        service="long_rest",
+    )
+    raw["triggers"] = [
+        {
+            "id": "sign",
+            "position": [3, 2],
+            "once": True,
+            "event": {"event_id": "rumors", "node_id": "start"},
+        }
+    ]
+    raw["exits"] = [
+        {"id": "door", "position": [4, 2], "target_map": "yard", "target_position": [1, 1]},
+        {
+            "id": "gate",
+            "position": [1, 2],
+            "target_map": "yard",
+            "target_position": [2, 1],
+            "required_flag": "has_key",
+            "required_events": ["rumors"],
+            "locked_message": "Barred.",
+        },
+    ]
+    return raw
+
+
+def _write_world(tmp_path: Path, room: dict[str, Any]) -> None:
+    (tmp_path / "maps").mkdir(exist_ok=True)
+    (tmp_path / "terrains.json").write_text(json.dumps(_terrains()), encoding="utf-8")
+    yard = {**_map(), "id": "yard", "triggers": []}
+    for raw in (room, yard):
+        (tmp_path / "maps" / f"{raw['id']}.json").write_text(json.dumps(raw), encoding="utf-8")
+
+
+def test_loads_exits_events_and_services(tmp_path: Path) -> None:
+    _write_world(tmp_path, _linked_map())
+
+    maps = load_maps(tmp_path, _events())
+
+    assert sorted(maps) == ["room", "yard"]
+    room = maps["room"]
+    ref = EventRef("rumors", "start")
+    guard, sign = room.npcs[0], room.triggers[0]
+    assert (guard.event, guard.hide_after_event, guard.service) == (ref, "rumors", "long_rest")
+    assert (sign.event, sign.message) == (ref, None)
+    assert room.exits == (
+        ExitDef("door", (4, 2), "yard", (1, 1)),
+        ExitDef("gate", (1, 2), "yard", (2, 1), "has_key", ("rumors",), "Barred."),
+    )
+    yard = maps["yard"]
+    assert yard.exits == ()
+    assert (yard.npcs[0].event, yard.npcs[0].service, yard.npcs[0].hide_after_event) == (
+        None,
+        None,
+        None,
+    )
+
+
+@pytest.mark.parametrize(
+    ("mutate", "message"),
+    [
+        (_set(("npcs", 0, "service"), "shop"), "service"),
+        (_set(("npcs", 0, "event"), "rumors"), "event"),
+        (_set(("npcs", 0, "event"), {"event_id": "rumors"}), "node_id"),
+        (_set(("npcs", 0, "event", "event_id"), "nope"), "Unknown event 'nope'"),
+        (_set(("npcs", 0, "event", "node_id"), "nope"), "Unknown node 'nope'"),
+        (_set(("npcs", 0, "hide_after_event"), "nope"), "Unknown event 'nope'"),
+        (_set(("triggers", 0, "event", "event_id"), "nope"), "Unknown event 'nope'"),
+        (_set(("triggers", 0, "event"), None), "'message' or 'event'"),
+        (_set(("exits", 0, "target_map"), "nope"), "Unknown target map 'nope'"),
+        (_set(("exits", 0, "target_position"), [9, 1]), "outside"),
+        (_set(("exits", 0, "target_position"), [0, 0]), "walkable"),
+        (_set(("exits", 0, "target_position"), [2, 2]), "NPC"),
+        (_set(("exits", 0, "target_position"), "door"), "position"),
+        (_set(("exits", 0, "position"), [0, 0]), "walkable"),
+        (_set(("exits", 0, "position"), [2, 2]), "overlap"),
+        (_set(("exits", 0, "position"), [1, 1]), "overlap"),
+        (_set(("exits", 0, "position"), [3, 2]), "overlap"),
+        (_set(("exits", 1, "id"), "door"), "Duplicate"),
+        (_set(("exits", 1, "locked_message"), None), "locked_message"),
+        (_set(("exits", 1, "required_events"), "rumors"), "required_events"),
+        (_set(("exits", 1, "required_events"), ["nope"]), "Unknown event 'nope'"),
+        (_set(("exits",), {}), "exits"),
+    ],
+)
+def test_rejects_invalid_links(tmp_path: Path, mutate, message: str) -> None:
+    raw = _linked_map()
+    mutate(raw)
+    _write_world(tmp_path, raw)
+
+    with pytest.raises(ValueError, match=message):
+        load_maps(tmp_path, _events())
+
+
+def test_tiles_keep_their_terrain_id() -> None:
+    grid = load_maps(DATA_DIR, load_game_data(DATA_DIR).events)["tavern"].grid
+
+    assert grid.tile((0, 0)).terrain == "wood_wall"
+    assert grid.tile((8, 6)).terrain == "wood_floor"
+    assert grid.tile((1, 3)).terrain == "table"
+
+
+def test_shipped_maps_load_together() -> None:
+    maps = load_maps(DATA_DIR, load_game_data(DATA_DIR).events)
+
+    assert set(maps) == {"tavern", "forest", "cavern_entrance"}
+
+
+# --- Test map fixture ---------------------------------------------------------
 
 
 def _reachable(grid: GridMap, start: Position, goal: Position) -> bool:
     return start == goal or bool(find_path(grid, start, goal))
 
 
-def test_shipped_map_has_the_required_features() -> None:
-    data = load_map(DATA_DIR, "test_grounds")
+def test_fixture_map_has_the_required_features() -> None:
+    data = load_fixture_map("test_grounds")
     tiles = [
         data.grid.tile((x, y)) for x in range(data.grid.width) for y in range(data.grid.height)
     ]
@@ -230,8 +354,8 @@ def test_shipped_map_has_the_required_features() -> None:
     assert any(trigger.once for trigger in data.triggers)
 
 
-def test_shipped_map_entities_are_reachable() -> None:
-    data = load_map(DATA_DIR, "test_grounds")
+def test_fixture_map_entities_are_reachable() -> None:
+    data = load_fixture_map("test_grounds")
 
     for trigger in data.triggers:
         assert _reachable(data.grid, data.spawn, trigger.position), trigger.id
@@ -244,8 +368,8 @@ def test_shipped_map_entities_are_reachable() -> None:
             assert _reachable(data.grid, start, goal), npc.id
 
 
-def test_shipped_map_high_ground_needs_the_stairs() -> None:
-    data = load_map(DATA_DIR, "test_grounds")
+def test_fixture_map_high_ground_needs_the_stairs() -> None:
+    data = load_fixture_map("test_grounds")
     high = [
         (x, y)
         for x in range(data.grid.width)

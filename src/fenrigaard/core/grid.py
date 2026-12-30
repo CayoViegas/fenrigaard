@@ -26,6 +26,7 @@ class Tile:
     cover: Cover = Cover.NONE
     elevation: int = 0
     is_stairs: bool = False
+    terrain: str = "floor"
     occupant: str | None = None
     ground_effects: list[str] = field(default_factory=list)
 

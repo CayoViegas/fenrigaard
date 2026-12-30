@@ -1,18 +1,27 @@
-"""Playable pygame-ce map exploration scene backed by `core.exploration.ExplorationState`.
+"""Walkable pygame-ce map view backed by `core.exploration.ExplorationState`.
 
-The world is drawn on a small surface at 32x32 tiles and scaled 2x; portraits,
-names, and messages are drawn on top at window resolution.
+The world is drawn on a small surface at 32x32 tiles and scaled 2x; portraits and
+names are drawn on top at window resolution. What the map asks for (messages,
+events, services, exits) is handed to the owner, one request at a time.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from math import sqrt
 
 import pygame
 
-from fenrigaard.core.exploration import ExplorationState, MessageRequest, StepResult
-from fenrigaard.core.grid import Cover, Position
+from fenrigaard.core.exploration import (
+    ExitRequest,
+    ExplorationState,
+    InteractionRequest,
+    NpcMove,
+    StepRequest,
+    StepResult,
+)
+from fenrigaard.core.grid import Cover, Position, Tile
 from fenrigaard.core.maps import MapData
 from fenrigaard.core.party import CampaignState
 from fenrigaard.ui.assets import AssetProvider
@@ -24,6 +33,8 @@ Color = tuple[int, int, int]
 TILE_SIZE = 32
 WORLD_SCALE = 2
 STEP_DURATION = 0.17
+# Out of combat a diagonal covers more ground, so it takes proportionally longer.
+DIAGONAL_STEP_DURATION = STEP_DURATION * sqrt(2)
 # Wait before the first step from standstill, so two keys pressed together read as a diagonal.
 _KEY_GRACE = 0.04
 _MAX_DT = 0.1
@@ -53,6 +64,21 @@ _STAIR_DARK: Color = (92, 84, 76)
 _WALL_TOP: Color = (142, 146, 162)
 _WALL_FRONT: Color = (78, 80, 98)
 _WALL_LINE: Color = (46, 46, 60)
+_PLANK: Color = (138, 100, 66)
+_PLANK_LINE: Color = (98, 68, 44)
+_TIMBER_TOP: Color = (112, 76, 48)
+_TIMBER: Color = (82, 54, 36)
+_TIMBER_LINE: Color = (46, 30, 20)
+_PLASTER: Color = (186, 162, 122)
+_ROCK_TOP: Color = (124, 116, 104)
+_ROCK: Color = (84, 76, 68)
+_ROCK_LINE: Color = (52, 46, 42)
+_TRUNK: Color = (96, 64, 38)
+_LEAF_DARK: Color = (30, 66, 36)
+_LEAF: Color = (46, 96, 48)
+_LEAF_LIGHT: Color = (78, 132, 62)
+_TABLE_TOP: Color = (176, 124, 70)
+_TABLE_EDGE: Color = (108, 72, 42)
 
 _PANEL_BG: Color = (31, 36, 49)
 _PANEL_BORDER: Color = (58, 67, 89)
@@ -73,13 +99,16 @@ class _Actor:
     end: Position
     facing: str = "down"
     elapsed: float = STEP_DURATION
+    duration: float = STEP_DURATION
 
     @property
     def is_moving(self) -> bool:
-        return self.elapsed < STEP_DURATION
+        return self.elapsed < self.duration
 
     def begin_step(self, start: Position, end: Position, elapsed: float) -> None:
         self.start, self.end, self.elapsed = start, end, elapsed
+        diagonal = start[0] != end[0] and start[1] != end[1]
+        self.duration = DIAGONAL_STEP_DURATION if diagonal else STEP_DURATION
         self.face(end[0] - start[0], end[1] - start[1])
 
     def face(self, dx: int, dy: int) -> None:
@@ -91,7 +120,7 @@ class _Actor:
 
     def pixel(self) -> tuple[int, int]:
         """Top-left of the drawn tile position, in world pixels."""
-        t = min(1.0, self.elapsed / STEP_DURATION)
+        t = min(1.0, self.elapsed / self.duration)
         return (
             round((self.start[0] + (self.end[0] - self.start[0]) * t) * TILE_SIZE),
             round((self.start[1] + (self.end[1] - self.start[1]) * t) * TILE_SIZE),
@@ -99,9 +128,7 @@ class _Actor:
 
 
 class ExplorationScene:
-    """Walk the party leader around one map visit."""
-
-    handles_escape = True
+    """Walk the party leader around one map."""
 
     def __init__(
         self,
@@ -111,7 +138,7 @@ class ExplorationScene:
         assets: AssetProvider,
         sprites: CharacterSprites,
         *,
-        on_leave: Callable[[], None],
+        on_request: Callable[[InteractionRequest | ExitRequest], None],
         screen_size: tuple[int, int] = (1280, 720),
     ) -> None:
         self.state = state
@@ -119,14 +146,17 @@ class ExplorationScene:
         self.campaign = campaign
         self.assets = assets
         self.sprites = sprites
-        self.on_leave = on_leave
+        self.on_request = on_request
         self.screen_size = screen_size
 
         spawn = state.leader_position
         self._leader = _Actor(campaign.player.sprite_id, spawn, spawn)
         self._npc_names = {npc.id: npc.name for npc in map_data.npcs}
+        positions = state.npc_positions
         self._npcs = {
-            npc.id: _Actor(npc.sprite_id, npc.position, npc.position) for npc in map_data.npcs
+            npc.id: _Actor(npc.sprite_id, positions[npc.id], positions[npc.id])
+            for npc in map_data.npcs
+            if npc.id in positions
         }
         self._triggers = map_data.triggers
 
@@ -134,7 +164,8 @@ class ExplorationScene:
         self._grace = 0.0
         self._route: list[Position] = []
         self._target_npc: str | None = None
-        self._messages: list[MessageRequest] = []
+        self._pending: list[InteractionRequest | StepRequest] = []
+        self._approach: list[NpcMove] = []
         self._walk_time = 0.0
         self.portrait_rects: list[pygame.Rect] = []
 
@@ -167,21 +198,43 @@ class ExplorationScene:
     # -- public queries ---------------------------------------------------
 
     @property
-    def message(self) -> MessageRequest | None:
-        """The message on screen. It waits for the leader to finish the current step."""
-        if self._messages and not self._leader.is_moving:
-            return self._messages[0]
-        return None
-
-    @property
     def route(self) -> tuple[Position, ...]:
         return tuple(self._route)
+
+    @property
+    def npc_ids(self) -> tuple[str, ...]:
+        """The NPCs currently drawn."""
+        return tuple(self._npcs)
 
     def tile_screen_position(self, tile: Position) -> tuple[int, int]:
         """Window coordinates of the center of a tile."""
         half = TILE_SIZE // 2
         view = self.camera.to_view((tile[0] * TILE_SIZE + half, tile[1] * TILE_SIZE + half))
         return view[0] * WORLD_SCALE, view[1] * WORLD_SCALE
+
+    # -- control ----------------------------------------------------------
+
+    def stop(self) -> None:
+        """Drop all pending movement; a held key has to be pressed again."""
+        self._cancel_route()
+        self._held.clear()
+        self._grace = 0.0
+
+    def resync(self) -> None:
+        """Catch up after the state changed outside the map, such as a resolved event."""
+        self.stop()
+        self._pending.clear()
+        self._approach.clear()
+        positions = self.state.npc_positions
+        self._npcs = {key: actor for key, actor in self._npcs.items() if key in positions}
+        for actor, tile in [
+            (self._leader, self.state.leader_position),
+            *((actor, positions[key]) for key, actor in self._npcs.items()),
+        ]:
+            if actor.end != tile:
+                actor.begin_step(tile, tile, STEP_DURATION)
+                actor.elapsed = actor.duration
+        self._follow_leader()
 
     # -- input ------------------------------------------------------------
 
@@ -197,13 +250,7 @@ class ExplorationScene:
 
     def _on_key_down(self, key: int) -> None:
         self._cancel_route()
-        if self._messages:
-            if key == pygame.K_ESCAPE or key in _INTERACT_KEYS:
-                self._close_message()
-            return
-        if key == pygame.K_ESCAPE:
-            self.on_leave()
-        elif key in _INTERACT_KEYS:
+        if key in _INTERACT_KEYS:
             self._interact()
         elif key in _MOVE_KEYS:
             if not self._held and not self._leader.is_moving:
@@ -221,10 +268,7 @@ class ExplorationScene:
             self._held.remove(key)
 
     def _on_click(self, position: tuple[int, int]) -> None:
-        if self._messages:
-            self._close_message()
-            return
-        if any(rect.collidepoint(position) for rect in self.portrait_rects):
+        if self._pending or any(rect.collidepoint(position) for rect in self.portrait_rects):
             return
         world = self.camera.to_world((position[0] // WORLD_SCALE, position[1] // WORLD_SCALE))
         tile = (world[0] // TILE_SIZE, world[1] // TILE_SIZE)
@@ -255,6 +299,11 @@ class ExplorationScene:
 
     def update(self, dt: float) -> None:
         dt = max(0.0, min(float(dt), _MAX_DT))
+        if self._pending and not self._leader.is_moving:
+            if self._advance_approach(dt):
+                return
+            self.on_request(self._pending.pop(0))
+            return
         was_moving = self._leader.is_moving
         for actor in (self._leader, *self._npcs.values()):
             if actor.is_moving:
@@ -264,15 +313,33 @@ class ExplorationScene:
             self._grace = max(0.0, self._grace - dt)
         if not self._leader.is_moving and self._grace == 0.0:
             # Carry the overshoot into the next step so held movement never pauses.
-            leftover = self._leader.elapsed - STEP_DURATION if was_moving else 0.0
+            leftover = self._leader.elapsed - self._leader.duration if was_moving else 0.0
             self._start_next_step(min(leftover, _MAX_DT))
 
         self._walk_time = self._walk_time + dt if self._leader.is_moving else 0.0
         self._follow_leader()
 
+    def _advance_approach(self, dt: float) -> bool:
+        """Animate a foe walking up to the leader; True while it is still on its way."""
+        walking = [actor for actor in self._npcs.values() if actor.is_moving]
+        for actor in walking:
+            actor.elapsed += dt
+        self._walk_time += dt
+        if any(actor.is_moving for actor in self._npcs.values()):
+            return True
+        if not self._approach:
+            return False
+        move = self._approach.pop(0)
+        actor = self._npcs[move.npc_id]
+        actor.begin_step(move.start, move.end, 0.0)
+        if not self._approach:
+            x, y = self.state.leader_position
+            self._leader.face(move.end[0] - x, move.end[1] - y)
+        return True
+
     def _start_next_step(self, elapsed: float) -> None:
         """Begin the next step from the held keys or the click route, if there is one."""
-        if self._messages:
+        if self._pending:
             return
         target = self._held_target()
         if target is not None:
@@ -331,30 +398,21 @@ class ExplorationScene:
         self._leader.begin_step(self._leader.end, self.state.leader_position, elapsed)
         for move in result.npc_moves:
             self._npcs[move.npc_id].begin_step(move.start, move.end, elapsed)
+        self._approach.extend(result.approach)
         if result.requests:
-            self._messages.extend(result.requests)
-            self._stop()
+            self._pending.extend(result.requests)
+            self.stop()
 
     def _interact(self, npc_id: str | None = None) -> None:
         request = self.state.interact(npc_id)
-        if request is None:
+        if request is None or self._pending:
             return
-        self._stop()
+        self.stop()
         x, y = self.state.leader_position
         npc_x, npc_y = self.state.npc_positions[request.source_id]
         self._leader.face(npc_x - x, npc_y - y)
         self._npcs[request.source_id].face(x - npc_x, y - npc_y)
-        self._messages.append(request)
-
-    def _close_message(self) -> None:
-        if self.message is not None:
-            self._messages.pop(0)
-
-    def _stop(self) -> None:
-        """Drop all pending movement; a held key has to be pressed again."""
-        self._cancel_route()
-        self._held.clear()
-        self._grace = 0.0
+        self._pending.append(request)
 
     def _cancel_route(self) -> None:
         self._route = []
@@ -375,6 +433,11 @@ class ExplorationScene:
     def _build_ground(self) -> pygame.Surface:
         grid = self.state.grid
         ground = pygame.Surface(self._world_size)
+        indoor = any(
+            grid.tile((x, y)).terrain == "wood_floor"
+            for x in range(grid.width)
+            for y in range(grid.height)
+        )
         for y in range(grid.height):
             for x in range(grid.width):
                 tile = grid.tile((x, y))
@@ -383,6 +446,8 @@ class ExplorationScene:
                     self._draw_stairs(ground, rect, x, y)
                 elif tile.movement_cost > 1:
                     _draw_mud(ground, rect, x, y)
+                elif indoor:
+                    _draw_planks(ground, rect, x, y)
                 else:
                     color = self._floor_color(tile.elevation)
                     if (x + y) % 2:
@@ -446,33 +511,37 @@ class ExplorationScene:
         return decals
 
     def _build_props(self) -> list[tuple[int, int, int, pygame.Surface]]:
-        """Walls and pillars as `(base_y, x, top, surface)`, sorted with the characters."""
+        """Everything standing on a blocked tile, as `(base_y, x, top, surface)`."""
         grid = self.state.grid
-        wall = _wall_surface()
-        pillar = _pillar_surface()
+        surfaces: dict[str, pygame.Surface] = {}
         props = []
         for y in range(grid.height):
             for x in range(grid.width):
                 tile = grid.tile((x, y))
                 if tile.is_walkable:
                     continue
-                surface = wall if tile.cover is Cover.FULL else pillar
+                if tile.terrain not in surfaces:
+                    surfaces[tile.terrain] = _prop_surface(tile)
+                surface = surfaces[tile.terrain]
                 base = (y + 1) * TILE_SIZE
                 props.append((base, x * TILE_SIZE, base - surface.get_height(), surface))
         return props
 
     # -- rendering --------------------------------------------------------
 
-    def render(self, surface: pygame.Surface) -> None:
+    def render(self, surface: pygame.Surface, *, show_party: bool = True) -> None:
+        """Draw the map; `show_party` hides the portraits while something else shows HP."""
         self._world.fill(_VOID)
         for draw_layer in self.layers:
             draw_layer()
         scaled = (self._world.get_width() * WORLD_SCALE, self._world.get_height() * WORLD_SCALE)
         surface.blit(pygame.transform.scale(self._world, scaled), (0, 0))
         self._draw_names(surface)
-        self._draw_portraits(surface)
+        if show_party:
+            self._draw_portraits(surface)
+        else:
+            self.portrait_rects = []
         self._draw_header(surface)
-        self._draw_message(surface)
 
     def _draw_ground(self) -> None:
         self._world.blit(self._ground, self.camera.to_view((0, 0)))
@@ -480,7 +549,10 @@ class ExplorationScene:
     def _draw_ground_decals(self) -> None:
         self._world.blit(self._decals, self.camera.to_view((0, 0)))
         for trigger in self._triggers:
-            if trigger.id in self.state.fired_triggers:
+            resolved = trigger.event is not None and (
+                trigger.event.event_id in self.state.resolved_events
+            )
+            if resolved or trigger.id in self.state.fired_triggers:
                 continue
             x, y = self.camera.to_view(
                 (trigger.position[0] * TILE_SIZE + 16, trigger.position[1] * TILE_SIZE + 16)
@@ -562,7 +634,7 @@ class ExplorationScene:
     def _draw_header(self, surface: pygame.Surface) -> None:
         title = self._font_body.render(self.map_name, True, _GOLD)
         hint = self._font_small.render(
-            "WASD / Arrows or click to move  |  E / Space to talk  |  Esc to leave",
+            "WASD / Arrows or click to move  |  E / Space to talk  |  C party  |  Esc menu",
             True, _TEXT_MUTED,
         )
         width = max(title.get_width(), hint.get_width()) + 24
@@ -570,35 +642,6 @@ class ExplorationScene:
         pygame.draw.rect(surface, _PANEL_BG, box, border_radius=8)
         surface.blit(title, (box.right - title.get_width() - 12, box.y + 8))
         surface.blit(hint, (box.right - hint.get_width() - 12, box.y + 32))
-
-    def _draw_message(self, surface: pygame.Surface) -> None:
-        message = self.message
-        if message is None:
-            return
-        width, height = surface.get_size()
-        box = pygame.Rect(120, height - 172, width - 240, 148)
-        pygame.draw.rect(surface, _PANEL_BG, box, border_radius=10)
-        pygame.draw.rect(surface, _GOLD, box, width=2, border_radius=10)
-
-        y = box.y + 18
-        if message.speaker:
-            surface.blit(self._font_body.render(message.speaker, True, _GOLD), (box.x + 24, y))
-            y += 32
-        for line in _wrap_text(message.text, self._font_body, box.width - 48):
-            surface.blit(self._font_body.render(line, True, _TEXT_PRIMARY), (box.x + 24, y))
-            y += 26
-        hint = self._font_name.render("E / Space / Esc / click to close", True, _TEXT_MUTED)
-        surface.blit(hint, (box.right - hint.get_width() - 18, box.bottom - 24))
-
-
-def _wrap_text(text: str, font: pygame.font.Font, max_width: int) -> list[str]:
-    lines: list[str] = []
-    for word in text.split():
-        if lines and font.size(f"{lines[-1]} {word}")[0] <= max_width:
-            lines[-1] = f"{lines[-1]} {word}"
-        else:
-            lines.append(word)
-    return lines
 
 
 def _draw_mud(surface: pygame.Surface, rect: pygame.Rect, x: int, y: int) -> None:
@@ -639,17 +682,79 @@ def _draw_side_shadow(surface: pygame.Surface, left: int, top: int, dx: int, dy:
     surface.fill((0, 0, 0, 100), rect)
 
 
-def _wall_surface() -> pygame.Surface:
-    """A block taller than its tile: a lit top face above a brick front face."""
-    wall = pygame.Surface((TILE_SIZE, TILE_SIZE + _WALL_RISE))
-    wall.fill(_WALL_TOP, (0, 0, TILE_SIZE, TILE_SIZE))
-    pygame.draw.rect(wall, _WALL_LINE, (0, 0, TILE_SIZE, TILE_SIZE), width=1)
-    wall.fill(_WALL_FRONT, (0, TILE_SIZE, TILE_SIZE, _WALL_RISE))
-    wall.fill(_WALL_LINE, (0, TILE_SIZE, TILE_SIZE, 2))
-    wall.fill(_WALL_LINE, (0, TILE_SIZE + 9, TILE_SIZE, 1))
-    wall.fill(_WALL_LINE, (10, TILE_SIZE, 1, 9))
-    wall.fill(_WALL_LINE, (22, TILE_SIZE + 9, 1, _WALL_RISE - 9))
+def _prop_surface(tile: Tile) -> pygame.Surface:
+    builders = {
+        "wall": _rock_surface,
+        "wood_wall": _timber_surface,
+        "tree": _tree_surface,
+        "table": _table_surface,
+        "pillar": _pillar_surface,
+    }
+    fallback = _rock_surface if tile.cover is Cover.FULL else _pillar_surface
+    return builders.get(tile.terrain, fallback)()
+
+
+def _draw_planks(surface: pygame.Surface, rect: pygame.Rect, x: int, y: int) -> None:
+    """Indoor floor: four boards per tile with staggered joints."""
+    surface.fill(_PLANK, rect)
+    for board in range(4):
+        top = rect.y + board * 8
+        surface.fill(_PLANK_LINE, (rect.x, top + 7, TILE_SIZE, 1))
+        joint = (x * 13 + y * 7 + board * 11) % TILE_SIZE
+        surface.fill(_PLANK_LINE, (rect.x + joint, top, 1, 7))
+
+
+def _block_surface(top: Color, front: Color, line: Color) -> pygame.Surface:
+    """A block taller than its tile: a lit top face above a front face."""
+    block = pygame.Surface((TILE_SIZE, TILE_SIZE + _WALL_RISE))
+    block.fill(top, (0, 0, TILE_SIZE, TILE_SIZE))
+    block.fill(front, (0, TILE_SIZE, TILE_SIZE, _WALL_RISE))
+    block.fill(line, (0, TILE_SIZE, TILE_SIZE, 2))
+    return block
+
+
+def _rock_surface() -> pygame.Surface:
+    rock = _block_surface(_ROCK_TOP, _ROCK, _ROCK_LINE)
+    pygame.draw.lines(rock, _ROCK, False, [(3, 9), (10, 5), (19, 11), (28, 7)], 2)
+    pygame.draw.lines(rock, _ROCK, False, [(5, 24), (13, 19), (20, 26), (27, 22)], 2)
+    pygame.draw.lines(rock, _ROCK_LINE, False, [(9, 34), (13, 40), (11, 47)], 1)
+    pygame.draw.lines(rock, _ROCK_LINE, False, [(24, 34), (20, 41), (23, 47)], 1)
+    return rock
+
+
+def _timber_surface() -> pygame.Surface:
+    wall = _block_surface(_TIMBER_TOP, _PLASTER, _TIMBER_LINE)
+    pygame.draw.rect(wall, _TIMBER_LINE, (0, 0, TILE_SIZE, TILE_SIZE), width=1)
+    wall.fill(_TIMBER, (0, TILE_SIZE + 2, 4, _WALL_RISE - 2))
+    wall.fill(_TIMBER, (TILE_SIZE - 4, TILE_SIZE + 2, 4, _WALL_RISE - 2))
+    wall.fill(_TIMBER, (0, TILE_SIZE + _WALL_RISE - 4, TILE_SIZE, 4))
     return wall
+
+
+def _tree_surface() -> pygame.Surface:
+    tree = pygame.Surface((TILE_SIZE, TILE_SIZE * 2 - 8), pygame.SRCALPHA)
+    base = tree.get_height()
+    pygame.draw.ellipse(tree, (0, 0, 0, 90), (3, base - 12, 27, 11))
+    tree.fill(_TRUNK, (13, base - 24, 7, 20))
+    for color, center, radius in (
+        (_LEAF_DARK, (16, 24), 15),
+        (_LEAF, (15, 18), 13),
+        (_LEAF_LIGHT, (12, 12), 7),
+    ):
+        pygame.draw.circle(tree, color, center, radius)
+    return tree
+
+
+def _table_surface() -> pygame.Surface:
+    table = pygame.Surface((TILE_SIZE, TILE_SIZE), pygame.SRCALPHA)
+    pygame.draw.ellipse(table, (0, 0, 0, 80), (2, 22, 28, 9))
+    for leg in (5, 24):
+        table.fill(_TABLE_EDGE, (leg, 18, 3, 11))
+    pygame.draw.rect(table, _TABLE_EDGE, (1, 8, 30, 15), border_radius=3)
+    pygame.draw.rect(table, _TABLE_TOP, (1, 6, 30, 13), border_radius=3)
+    table.fill((206, 206, 214), (9, 7, 5, 6))
+    table.fill((232, 190, 90), (19, 10, 7, 4))
+    return table
 
 
 def _pillar_surface() -> pygame.Surface:

@@ -13,23 +13,20 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 import pygame
 import pytest
 
-from fenrigaard.core.combat import build_starter_party, perform_action, start_combat
-from fenrigaard.core.events import JourneyState
+from fenrigaard.core.combat import build_starter_party
 from fenrigaard.core.exploration import ExplorationState
-from fenrigaard.core.models import CombatOutcome, Combatant, CombatState
+from fenrigaard.core.models import CombatOutcome, Combatant
 from fenrigaard.core.party import MAX_PARTY_SIZE, create_campaign
 from fenrigaard.core.rules import Ability
 from fenrigaard.data_loader.loader import load_game_data
-from fenrigaard.data_loader.map_loader import load_map
 from fenrigaard.ui.app import GameApp, resolve_project_root
 from fenrigaard.ui.assets import AssetProvider
 from fenrigaard.ui.char_creation_scene import CharCreationScene
 from fenrigaard.ui.character_sprites import CharacterSprites
 from fenrigaard.ui.combat_scene import CombatScene
-from fenrigaard.ui.event_scene import EventScene
 from fenrigaard.ui.exploration_scene import STEP_DURATION, ExplorationScene
 from fenrigaard.ui.scene_art import SceneArtProvider
-from fenrigaard.ui.tavern_scene import TavernScene
+from map_fixtures import load_fixture_map
 
 PROJECT_ROOT = resolve_project_root()
 DATA_DIR = PROJECT_ROOT / "data"
@@ -262,7 +259,7 @@ def test_dice_showcase_phases_explicit_continue_popups_and_log_scroll(
     scene.render(headless_display)
 
 
-def test_end_to_end_char_creation_tavern_and_combat_flow(
+def test_char_creation_flow_builds_a_party_of_four(
     headless_display: pygame.Surface,
 ) -> None:
     data = load_game_data(DATA_DIR)
@@ -308,11 +305,11 @@ def test_end_to_end_char_creation_tavern_and_combat_flow(
     char_scene.handle_event(
         pygame.event.Event(
             pygame.MOUSEBUTTONDOWN,
-            {"button": 1, "pos": char_scene.class_button_rects["paladin"].center},
+            {"button": 1, "pos": char_scene.class_button_rects["cleric"].center},
         )
     )
     assert char_scene.selected_race_id == "hill_dwarf"
-    assert char_scene.selected_class_id == "paladin"
+    assert char_scene.selected_class_id == "cleric"
 
     # Point Buy + / - / Reset
     char_scene.handle_event(
@@ -386,141 +383,13 @@ def test_end_to_end_char_creation_tavern_and_combat_flow(
     )
     assert len(created_heroes) == 1
     hero = created_heroes[0]
-    assert hero.class_id == "paladin"
+    assert hero.class_id == "cleric"
     assert hero.race_id == "hill_dwarf"
 
-    # Transition to TavernScene
+    # The new campaign has the fixed party
     campaign = create_campaign(hero, data)
-    assert len(campaign.active_party) == 1
-    assert len(campaign.tavern_companions) == 11
-
-    embark_count = 0
-    new_hero_count = 0
-
-    def _on_embark() -> None:
-        nonlocal embark_count
-        embark_count += 1
-
-    def _on_new_hero() -> None:
-        nonlocal new_hero_count
-        new_hero_count += 1
-
-    tavern = TavernScene(
-        campaign,
-        data,
-        assets,
-        on_embark=_on_embark,
-        on_new_hero=_on_new_hero,
-        screen_size=headless_display.get_size(),
-    )
-    tavern.render(headless_display)
-
-    # Embark is strictly blocked at 1/4
-    tavern.handle_event(
-        pygame.event.Event(
-            pygame.MOUSEBUTTONDOWN,
-            {"button": 1, "pos": tavern.embark_button_rect.center},
-        )
-    )
-    assert embark_count == 0
-    assert not campaign.can_embark()
-
-    # Scroll roster down and inspect a companion
-    tavern.handle_event(
-        pygame.event.Event(
-            pygame.MOUSEBUTTONDOWN,
-            {"button": 1, "pos": tavern.roster_scroll_down_rect.center},
-        )
-    )
-    assert tavern.roster_scroll_offset == 1
-    first_visible_id = next(iter(tavern.roster_card_rects))
-    tavern.handle_event(
-        pygame.event.Event(
-            pygame.MOUSEBUTTONDOWN,
-            {"button": 1, "pos": tavern.roster_card_rects[first_visible_id].center},
-        )
-    )
-    assert tavern.inspected_id == first_visible_id
-    tavern.render(headless_display)
-
-    # Recruit 3 companions to reach 4/4
-    for _ in range(3):
-        comp_id, btn_rect = next(iter(tavern.recruit_button_rects.items()))
-        tavern.handle_event(
-            pygame.event.Event(pygame.MOUSEBUTTONDOWN, {"button": 1, "pos": btn_rect.center})
-        )
-        tavern.render(headless_display)
-
     assert len(campaign.active_party) == MAX_PARTY_SIZE
-    assert campaign.can_embark()
-
-    # Long Rest heals damaged party members and shows status feedback
-    campaign.active_party[0].hp = 1
-    tavern.handle_event(
-        pygame.event.Event(
-            pygame.MOUSEBUTTONDOWN,
-            {"button": 1, "pos": tavern.long_rest_button_rect.center},
-        )
-    )
-    assert campaign.active_party[0].hp == campaign.active_party[0].max_hp
-    assert "Long Rest" in tavern.status_message
-    tavern.update(0.05)
-    tavern.render(headless_display)
-
-    # Embark now succeeds at 4/4
-    tavern.handle_event(
-        pygame.event.Event(
-            pygame.MOUSEBUTTONDOWN,
-            {"button": 1, "pos": tavern.embark_button_rect.center},
-        )
-    )
-    assert embark_count == 1
-
-    # Launch CombatScene with the Tavern party and Return to Tavern callback
-    returned_states: list[CombatState] = []
-    combat_scene = CombatScene(
-        data,
-        assets,
-        rng=random.Random(77),
-        screen_size=headless_display.get_size(),
-        enemy_turn_delay=0.1,
-        party=campaign.prepare_combat_party(),
-        on_return_to_tavern=returned_states.append,
-    )
-    combat_scene.render(headless_display)
-
-    for _ in range(500):
-        if (
-            combat_scene.state.outcome is not CombatOutcome.ONGOING
-            and not combat_scene.dice_showcase.is_active
-        ):
-            break
-        if combat_scene.dice_showcase.is_active:
-            combat_scene.handle_event(pygame.event.Event(pygame.KEYDOWN, {"key": pygame.K_SPACE}))
-        elif combat_scene.is_player_turn:
-            combat_scene.handle_event(pygame.event.Event(pygame.KEYDOWN, {"key": pygame.K_RETURN}))
-        else:
-            combat_scene.update(0.1)
-        combat_scene.render(headless_display)
-
-    assert combat_scene.state.outcome in (CombatOutcome.VICTORY, CombatOutcome.DEFEAT)
-    combat_scene.render(headless_display)
-    assert combat_scene.return_tavern_button_rect.width > 0
-
-    # Click Return to Tavern on the outcome banner
-    combat_scene.handle_event(
-        pygame.event.Event(
-            pygame.MOUSEBUTTONDOWN,
-            {"button": 1, "pos": combat_scene.return_tavern_button_rect.center},
-        )
-    )
-    assert len(returned_states) == 1
-
-    campaign.apply_combat_results(returned_states[0])
-    assert campaign.victories + campaign.defeats == 1
-    assert all(member.hp >= 1 for member in campaign.active_party)
-    tavern.render(headless_display)
-    assert new_hero_count == 0
+    assert set(char_scene.class_button_rects) == {"fighter", "rogue", "wizard", "cleric"}
 
 
 def test_scene_art_provider_renders_all_scenes_fallback_and_disk_png(
@@ -558,270 +427,6 @@ def test_scene_art_provider_renders_all_scenes_fallback_and_disk_png(
     assert (pixel.r, pixel.g, pixel.b) == (21, 142, 210)
 
 
-def test_event_scene_direct_choice_skill_check_surrender_routing_and_journey_completion(
-    headless_display: pygame.Surface,
-) -> None:
-    data = load_game_data(DATA_DIR)
-    assets = AssetProvider(PROJECT_ROOT / "assets")
-    scene_art = SceneArtProvider(PROJECT_ROOT / "assets")
-
-    party = build_starter_party(data)
-    campaign = create_campaign(party[0], data)
-    for _ in range(3):
-        campaign.recruit_companion(campaign.tavern_companions[0].id)
-    assert campaign.can_embark()
-
-    journey = JourneyState.start_journey(data)
-    triggered_pools: list[str] = []
-    returned_to_tavern: list[bool] = []
-
-    event_scene = EventScene(
-        journey,
-        campaign,
-        data,
-        assets,
-        scene_art,
-        on_trigger_combat=triggered_pools.append,
-        on_return_to_tavern=lambda: returned_to_tavern.append(True),
-        rng=random.Random(17),
-        screen_size=headless_display.get_size(),
-        roll_duration=0.2,
-    )
-    event_scene.render(headless_display)
-
-    # Select second party member as roller via click
-    second_member_id = campaign.active_party[1].id
-    event_scene.handle_event(
-        pygame.event.Event(
-            pygame.MOUSEBUTTONDOWN,
-            {"button": 1, "pos": event_scene.party_card_rects[second_member_id].center},
-        )
-    )
-    assert event_scene.selected_actor_id == second_member_id
-
-    # Stage 1: Trigger a skill-check choice ('press_merchant') -> BG3 dice showcase
-    press_rect = event_scene.choice_button_rects["press_merchant"]
-    event_scene.handle_event(
-        pygame.event.Event(pygame.MOUSEBUTTONDOWN, {"button": 1, "pos": press_rect.center})
-    )
-    assert event_scene.dice_showcase.is_active
-    assert event_scene.dice_showcase.is_rolling_phase
-    event_scene.update(0.05)
-    event_scene.render(headless_display)
-
-    # Click during rolling snaps to result; showcase holds until Continue is clicked
-    event_scene.handle_event(
-        pygame.event.Event(pygame.MOUSEBUTTONDOWN, {"button": 1, "pos": (640, 360)})
-    )
-    assert event_scene.dice_showcase.is_active
-    assert event_scene.dice_showcase.is_waiting_continue
-    event_scene.render(headless_display)
-
-    for _ in range(10):
-        event_scene.update(0.1)
-    assert event_scene.dice_showcase.is_active
-
-    # Click Continue button -> advances to terminal node 'tavern_prepared'
-    continue_rect = event_scene.dice_showcase.continue_button_rect
-    assert continue_rect.width > 0
-    event_scene.handle_event(
-        pygame.event.Event(pygame.MOUSEBUTTONDOWN, {"button": 1, "pos": continue_rect.center})
-    )
-    assert not event_scene.dice_showcase.is_active
-    assert journey.current_node_id == "tavern_prepared"
-    event_scene.render(headless_display)
-
-    # Click Continue Journey on terminal node -> advances to Stage 2 ('forest_crossroads')
-    assert event_scene.continue_stage_button_rect.width > 0
-    event_scene.handle_event(
-        pygame.event.Event(
-            pygame.MOUSEBUTTONDOWN,
-            {"button": 1, "pos": event_scene.continue_stage_button_rect.center},
-        )
-    )
-    assert journey.stage_index == 1
-    assert journey.current_node_id == "crossroads_start"
-    event_scene.render(headless_display)
-
-    # Stage 2: Trigger combat directly via 'charge_ambush'
-    charge_rect = event_scene.choice_button_rects["charge_ambush"]
-    event_scene.handle_event(
-        pygame.event.Event(pygame.MOUSEBUTTONDOWN, {"button": 1, "pos": charge_rect.center})
-    )
-    assert triggered_pools == ["goblin_ambush"]
-    assert journey.pending_surrender_node_id == "crossroads_surrender"
-
-    # Launch CombatScene with goblin_ambush pool and verify surrender wiring + visuals
-    combat_scene = CombatScene(
-        data,
-        assets,
-        rng=random.Random(5),
-        screen_size=headless_display.get_size(),
-        party=campaign.prepare_combat_party(),
-        encounter_pool_id="goblin_ambush",
-        return_button_label="Continue Journey",
-        on_return_to_tavern=lambda _state: None,
-    )
-    assert combat_scene.state.surrender_enemy_id == "goblin"
-    combat_scene.render(headless_display)
-
-    # Construct a deterministic last-standing goblin surrender in CombatScene to verify UI
-    goblin_template = data.enemies["goblin"]
-    solo_goblin = Combatant(
-        id="enemy_1",
-        name="Goblin",
-        team="enemy",
-        sprite_id=goblin_template.sprite_id,
-        max_hp=goblin_template.max_hp,
-        hp=1,
-        ac=goblin_template.ac,
-        abilities=goblin_template.abilities,
-        action_ids=goblin_template.action_ids,
-        attack_bonus=goblin_template.attack_bonus,
-        template_id="goblin",
-    )
-    surrender_party = build_starter_party(data)
-    combat_scene.state = start_combat(
-        surrender_party,
-        [solo_goblin],
-        data,
-        random.Random(1),
-        surrender_enemy_id="goblin",
-    )
-    # Force wizard's auto-hit Magic Missile to trigger guaranteed last-standing surrender
-    wizard_id = next(c.id for c in surrender_party if c.class_id == "wizard")
-    combat_scene.state.current_turn_index = combat_scene.state.turn_order.index(wizard_id)
-    events = perform_action(combat_scene.state, "magic_missile", "enemy_1", data, random.Random(1))
-    assert combat_scene.state.surrendered_enemy_id == "enemy_1"
-    assert combat_scene.state.outcome is CombatOutcome.VICTORY
-    assert any(ev.event_type == "enemy_surrender" for ev in events)
-
-    combat_scene.dice_showcase.start(
-        events,
-        actor_name="Lyra",
-        target_name="Goblin",
-        action_name="Magic Missile",
-        target_ac=solo_goblin.ac,
-    )
-    combat_scene.dice_showcase.advance()
-    combat_scene.render(headless_display)
-    combat_scene.dice_showcase.advance()
-    combat_scene.render(headless_display)
-
-    # Route surrendered combat victory back into JourneyState -> interrogation node!
-    journey.resolve_combat_return(combat_scene.state, data)
-    assert journey.current_node_id == "crossroads_surrender"
-    event_scene.render(headless_display)
-
-    # Choose direct mercy choice -> sets 'spared_goblin_scout' flag
-    spare_rect = event_scene.choice_button_rects["spare_and_release"]
-    event_scene.handle_event(
-        pygame.event.Event(pygame.MOUSEBUTTONDOWN, {"button": 1, "pos": spare_rect.center})
-    )
-    assert "spared_goblin_scout" in campaign.story_flags
-    assert journey.current_node_id == "crossroads_parley"
-    event_scene.render(headless_display)
-
-    # Advance to Stage 3 ('wayside_shrine') via Space key
-    event_scene.handle_event(pygame.event.Event(pygame.KEYDOWN, {"key": pygame.K_SPACE}))
-    assert journey.stage_index == 2
-    assert journey.current_node_id == "shrine_start"
-    event_scene.render(headless_display)
-
-    # Stage 3: Skirt shrine -> advance to Stage 4 ('cavern_gate')
-    skirt_rect = event_scene.choice_button_rects["skirt_shrine"]
-    event_scene.handle_event(
-        pygame.event.Event(pygame.MOUSEBUTTONDOWN, {"button": 1, "pos": skirt_rect.center})
-    )
-    event_scene.handle_event(pygame.event.Event(pygame.KEYDOWN, {"key": pygame.K_SPACE}))
-    assert journey.stage_index == 3
-    assert journey.current_node_id == "gate_start"
-    event_scene.render(headless_display)
-
-    # Stage 4: Watchword choice unlocked by 'spared_goblin_scout' flag!
-    assert "use_scout_password" in event_scene.choice_button_rects
-    pw_rect = event_scene.choice_button_rects["use_scout_password"]
-    event_scene.handle_event(
-        pygame.event.Event(pygame.MOUSEBUTTONDOWN, {"button": 1, "pos": pw_rect.center})
-    )
-    assert journey.current_node_id == "gate_entered_peaceful"
-    event_scene.render(headless_display)
-
-    # Complete Journey -> Cavern Gate Reached! summary overlay -> Return to Tavern
-    event_scene.handle_event(pygame.event.Event(pygame.KEYDOWN, {"key": pygame.K_SPACE}))
-    assert journey.is_complete
-    event_scene.render(headless_display)
-    assert event_scene.summary_return_button_rect.width > 0
-
-    event_scene.handle_event(
-        pygame.event.Event(
-            pygame.MOUSEBUTTONDOWN,
-            {"button": 1, "pos": event_scene.summary_return_button_rect.center},
-        )
-    )
-    assert returned_to_tavern == [True]
-
-
-def test_game_app_journey_and_tavern_routing_smoke(
-    headless_display: pygame.Surface,
-) -> None:
-    app = GameApp(
-        data_dir=DATA_DIR,
-        assets_dir=PROJECT_ROOT / "assets",
-        window_size=headless_display.get_size(),
-        rng=random.Random(11),
-    )
-    app.game_data = load_game_data(DATA_DIR)
-    app.assets = AssetProvider(PROJECT_ROOT / "assets")
-    app.scene_art = SceneArtProvider(PROJECT_ROOT / "assets")
-    app._open_char_creation()
-    assert isinstance(app.active_scene, CharCreationScene)
-
-    # Create hero -> TavernScene with both Embark on Journey and Quick Skirmish
-    party = build_starter_party(app.game_data)
-    app._on_character_created(party[0])
-    assert isinstance(app.active_scene, TavernScene)
-    assert app.campaign is not None
-    tavern = app.active_scene
-    tavern.render(headless_display)
-    assert tavern.quick_skirmish_button_rect.width > 0
-
-    # Fill party to 4/4 and launch Journey -> EventScene
-    for _ in range(3):
-        app.campaign.recruit_companion(app.campaign.tavern_companions[0].id)
-    tavern.render(headless_display)
-    tavern.handle_event(
-        pygame.event.Event(
-            pygame.MOUSEBUTTONDOWN,
-            {"button": 1, "pos": tavern.embark_button_rect.center},
-        )
-    )
-    assert isinstance(app.active_scene, EventScene)
-    app.active_scene.render(headless_display)
-
-    # Trigger combat from EventScene -> CombatScene with Continue Journey label
-    app._on_event_trigger_combat("goblin_ambush")
-    assert isinstance(app.active_scene, CombatScene)
-    assert app.active_scene.return_button_label == "Continue Journey"
-    assert app.active_scene.state.surrender_enemy_id == "goblin"
-
-    # Defeat returns safely to TavernScene
-    app.active_scene.state.outcome = CombatOutcome.DEFEAT
-    app._on_journey_combat_return(app.active_scene.state)
-    assert isinstance(app.active_scene, TavernScene)
-
-    # Quick Skirmish button launches CombatScene with Return to Tavern label
-    app.active_scene.render(headless_display)
-    app.active_scene.handle_event(
-        pygame.event.Event(
-            pygame.MOUSEBUTTONDOWN,
-            {"button": 1, "pos": app.active_scene.quick_skirmish_button_rect.center},
-        )
-    )
-    assert isinstance(app.active_scene, CombatScene)
-    assert app.active_scene.return_button_label == "Return to Tavern"
-
-
 def test_game_app_headless_loop_smoke() -> None:
     app = GameApp(
         data_dir=DATA_DIR,
@@ -846,16 +451,16 @@ def test_core_and_data_loader_have_zero_pygame_imports() -> None:
                     assert not module.startswith("pygame"), f"pygame import in {py_file}"
 
 
-def _exploration_scene(left: list[bool] | None = None) -> ExplorationScene:
+def _exploration_scene(requests: list | None = None) -> ExplorationScene:
     data = load_game_data(DATA_DIR)
-    map_data = load_map(DATA_DIR, "test_grounds")
+    map_data = load_fixture_map("test_grounds")
     return ExplorationScene(
         ExplorationState(map_data),
         map_data,
         create_campaign(build_starter_party(data)[0], data),
         AssetProvider(PROJECT_ROOT / "assets"),
         CharacterSprites(PROJECT_ROOT / "assets"),
-        on_leave=lambda: left.append(True) if left is not None else None,
+        on_request=(requests if requests is not None else []).append,
     )
 
 
@@ -933,57 +538,48 @@ def test_exploration_click_route_is_walked_and_cancelled_by_any_key(
     assert scene.state.tick == ticks
 
 
-def test_exploration_trigger_message_stops_movement_until_closed(
+def test_exploration_trigger_request_stops_movement_and_held_keys(
     headless_display: pygame.Surface,
 ) -> None:
-    left: list[bool] = []
-    scene = _exploration_scene(left)
+    requests: list = []
+    scene = _exploration_scene(requests)
 
     _key(scene, pygame.K_d)
     _run(scene, 3.0)
+
     assert scene.state.leader_position == (12, 8)
-    assert scene.message is not None and scene.message.source_id == "doorway"
+    assert [request.source_id for request in requests] == ["doorway"]
     scene.render(headless_display)
-
-    _key(scene, pygame.K_ESCAPE)
-    assert scene.message is None and not left
-    _run(scene, 0.5)
-    assert scene.state.leader_position == (12, 8)
-
-    _key(scene, pygame.K_ESCAPE)
-    assert left == [True]
 
 
 def test_exploration_clicking_an_npc_walks_up_and_talks(
     headless_display: pygame.Surface,
 ) -> None:
-    scene = _exploration_scene()
+    requests: list = []
+    scene = _exploration_scene(requests)
     for goal in ((12, 9), (20, 9)):
         scene.state.fired_triggers.update(("doorway", "doorway_side"))
         while scene.state.leader_position != goal:
             assert scene.state.try_step(scene.state.path_to(goal)[0]).moved
+    # A scene built mid-patrol draws everyone where they are now.
     scene = ExplorationScene(
         scene.state,
-        load_map(DATA_DIR, "test_grounds"),
+        load_fixture_map("test_grounds"),
         scene.campaign,
         scene.assets,
         scene.sprites,
-        on_leave=lambda: None,
+        on_request=requests.append,
     )
     guard = scene.state.npc_positions["patrol_guard"]
-    # The scene was rebuilt mid-patrol, so sync the guard it draws before clicking it.
-    scene._npcs["patrol_guard"].begin_step(guard, guard, STEP_DURATION)
     scene.render(headless_display)
 
     _click(scene, guard)
     _run(scene, 8.0)
 
-    assert scene.message is not None and scene.message.speaker == "Patrolling Guard"
-    scene.render(headless_display)
-    _key(scene, pygame.K_SPACE)
-    assert scene.message is None
+    assert [request.speaker for request in requests] == ["Patrolling Guard"]
     _key(scene, pygame.K_e)
-    assert scene.message is not None
+    _run(scene, 0.1)
+    assert len(requests) == 2
 
 
 def test_exploration_layers_are_in_order_and_sheets_load_from_disk(
@@ -1012,57 +608,3 @@ def test_exploration_layers_are_in_order_and_sheets_load_from_disk(
         for facing in ("down", "left", "right", "up")
     }
     assert len(placeholders) == 4
-
-
-def test_game_app_test_map_entry_return_and_broken_map(
-    headless_display: pygame.Surface,
-    tmp_path: Path,
-) -> None:
-    app = GameApp(data_dir=DATA_DIR, assets_dir=PROJECT_ROOT / "assets")
-    app.game_data = load_game_data(DATA_DIR)
-    app.assets = AssetProvider(PROJECT_ROOT / "assets")
-    app.scene_art = SceneArtProvider(PROJECT_ROOT / "assets")
-    app._on_character_created(build_starter_party(app.game_data)[0])
-    tavern = app.active_scene
-    assert isinstance(tavern, TavernScene)
-    tavern.render(headless_display)
-
-    tavern.handle_event(
-        pygame.event.Event(
-            pygame.MOUSEBUTTONDOWN, {"button": 1, "pos": tavern.explore_button_rect.center}
-        )
-    )
-    assert isinstance(app.active_scene, ExplorationScene)
-    assert pygame.display.get_caption()[0] == "Fenrigaard — Test Grounds"
-    app.active_scene.render(headless_display)
-    _key(app.active_scene, pygame.K_ESCAPE)
-    assert isinstance(app.active_scene, TavernScene)
-
-    app.data_dir = tmp_path
-    tavern = app.active_scene
-    app._open_test_map()
-    assert app.active_scene is tavern
-    assert "Cannot open the map" in tavern.status_message
-
-
-def test_game_app_escape_reaches_exploration_but_still_quits_elsewhere(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    escape = pygame.event.Event(pygame.KEYDOWN, {"key": pygame.K_ESCAPE})
-    app = GameApp(data_dir=DATA_DIR, assets_dir=PROJECT_ROOT / "assets")
-    seen: list[str] = []
-    frames = iter(range(10))
-
-    def fake_get() -> list[pygame.event.Event]:
-        frame = next(frames)
-        if frame == 0:
-            app._on_character_created(build_starter_party(app.game_data)[0])
-            app._open_test_map()
-        seen.append(type(app.active_scene).__name__)
-        return [escape]
-
-    monkeypatch.setattr(pygame.event, "get", fake_get)
-    app.run(max_frames=10)
-
-    # First Escape leaves the map; the second, in the tavern, quits.
-    assert seen == ["ExplorationScene", "TavernScene"]

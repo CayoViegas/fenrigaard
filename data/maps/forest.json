@@ -1,0 +1,58 @@
+{
+  "id": "forest",
+  "name": "Whispering Forest",
+  "legend": {"#": "wall", ".": "floor", "~": "mud", "S": "stairs", "P": "pillar", "T": "tree", "t": "table"},
+  "tiles": [
+    "##################################",
+    "##################################",
+    "#T.........T##T.......T##.T.....T#",
+    "#...TT.....T##.........##.....TT.#",
+    "#...T..T..P.##.TT......##......T.#",
+    "#...........##...P.t.P.##........#",
+    "#......tt...##.........##........#",
+    "#..~~......................S.....#",
+    ".................P...P.....S......",
+    "#......~~~..##.........##..S.....#",
+    "#......~~~..##..~~~....##........#",
+    "#...........##..~~~....##........#",
+    "#..T....TTP.##......TT.##....T...#",
+    "#........T..##.T.....T.##.....T..#",
+    "#T..........##.........##.......T#",
+    "##################################",
+    "##################################"
+  ],
+  "elevation": [
+    "0000000000000000000000000000000000",
+    "0000000000000000000000000000000000",
+    "0000000000000000000000000000111111",
+    "0000000000000000000000000000111111",
+    "0000000000000000000000000000111111",
+    "0000000000000000000000000000111111",
+    "0000000000000000000000000000111111",
+    "0000000000000000000000000000111111",
+    "0000000000000000000000000000111111",
+    "0000000000000000000000000000111111",
+    "0000000000000000000000000000111111",
+    "0000000000000000000000000000111111",
+    "0000000000000000000000000000111111",
+    "0000000000000000000000000000111111",
+    "0000000000000000000000000000111111",
+    "0000000000000000000000000000000000",
+    "0000000000000000000000000000000000"
+  ],
+  "spawn": [2, 8],
+  "npcs": [
+    {"id": "goblin_lookout", "name": "Goblin Lookout", "sprite_id": "goblin", "position": [10, 7], "waypoints": [], "message": "Drop your coin pouches, tall-folk!", "event": {"event_id": "forest_crossroads", "node_id": "crossroads_start"}, "hide_after_event": "forest_crossroads", "aggro_radius": 1},
+    {"id": "goblin_raider", "name": "Goblin Raider", "sprite_id": "goblin", "position": [10, 9], "waypoints": [], "message": "Yellow eyes follow your every step.", "event": {"event_id": "forest_crossroads", "node_id": "crossroads_start"}, "hide_after_event": "forest_crossroads", "aggro_radius": 1}
+  ],
+  "triggers": [
+    {"id": "crossroads_ambush_7", "position": [12, 7], "once": true, "event": {"event_id": "forest_crossroads", "node_id": "crossroads_start"}},
+    {"id": "crossroads_ambush_8", "position": [12, 8], "once": true, "event": {"event_id": "forest_crossroads", "node_id": "crossroads_start"}},
+    {"id": "wayside_altar_7", "position": [23, 7], "once": true, "event": {"event_id": "wayside_shrine", "node_id": "shrine_start"}},
+    {"id": "wayside_altar_8", "position": [23, 8], "once": true, "event": {"event_id": "wayside_shrine", "node_id": "shrine_start"}}
+  ],
+  "exits": [
+    {"id": "forest_to_tavern", "position": [0, 8], "target_map": "tavern", "target_position": [9, 9]},
+    {"id": "forest_to_cavern", "position": [33, 8], "target_map": "cavern_entrance", "target_position": [2, 7], "required_events": ["forest_crossroads", "wayside_shrine"], "locked_message": "The trail ahead is not safe to leave behind you yet."}
+  ]
+}

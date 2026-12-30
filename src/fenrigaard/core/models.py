@@ -74,6 +74,7 @@ class CharacterClass:
     proficient_abilities: tuple[Ability, ...]
     action_ids: tuple[str, ...]
     description: str = ""
+    playable: bool = False
 
 
 @dataclass(frozen=True)
@@ -239,6 +240,7 @@ class EventNode:
     choices: tuple[EventChoice, ...] = ()
     speaker: str | None = None
     is_terminal: bool = False
+    backdrop: bool = False
 
 
 @dataclass(frozen=True)

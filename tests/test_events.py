@@ -1,4 +1,4 @@
-"""Unit tests for the pure-Python branching events engine and journey state."""
+"""Unit tests for the pure-Python branching events engine."""
 
 from __future__ import annotations
 
@@ -8,19 +8,19 @@ from pathlib import Path
 import pytest
 
 from fenrigaard.core.character_creation import build_player_character
-from fenrigaard.core.combat import start_combat
 from fenrigaard.core.dice import RollMode
 from fenrigaard.core.events import (
     ChoiceAvailability,
     EventResolution,
-    JourneyState,
+    EventSession,
     get_available_choices,
     get_check_mode,
+    playable_only,
     resolve_choice,
 )
 from fenrigaard.core.models import (
     CombatOutcome,
-    Combatant,
+    CombatState,
     EventCheck,
     EventChoice,
     EventEffect,
@@ -58,7 +58,6 @@ def _make_campaign(
     *,
     class_id: str = "fighter",
     race_id: str = "human",
-    recruit_classes: tuple[str, ...] = ("wizard", "rogue", "cleric"),
 ) -> CampaignState:
     player = build_player_character(
         name="Tav",
@@ -67,11 +66,7 @@ def _make_campaign(
         base_abilities=AbilityScores(STR=15, DEX=14, CON=13, INT=12, WIS=10, CHA=14),
         data=game_data,
     )
-    campaign = create_campaign(player, game_data)
-    for target_cls in recruit_classes:
-        comp = next(c for c in campaign.tavern_companions if c.class_id == target_cls)
-        campaign.recruit_companion(comp.id)
-    return campaign
+    return create_campaign(player, game_data)
 
 
 def _sample_event() -> NarrativeEvent:
@@ -172,12 +167,8 @@ def _sample_event() -> NarrativeEvent:
 
 class TestChoiceAvailability:
     def test_evaluates_flags_classes_and_races(self, game_data: GameData) -> None:
-        campaign = _make_campaign(
-            game_data,
-            class_id="fighter",
-            race_id="human",
-            recruit_classes=("rogue", "cleric", "barbarian"),
-        )
+        # A wizard leader leaves out Lyra, the only elf companion.
+        campaign = _make_campaign(game_data, class_id="wizard")
         event = _sample_event()
         node = event.nodes["start"]
 
@@ -187,7 +178,7 @@ class TestChoiceAvailability:
         assert avail_map["flag_only"].reason is not None
 
         assert avail_map["not_if_hostile"].available is True
-        assert avail_map["class_only"].available is False
+        assert "class_only" not in avail_map
         assert avail_map["race_only"].available is False
         assert avail_map["check_trap"].available is True
 
@@ -199,31 +190,43 @@ class TestChoiceAvailability:
         assert avail_map2["flag_only"].unlocked_by_tag is not None
         assert avail_map2["not_if_hostile"].available is False
 
-    def test_party_class_and_race_unlock_special_choices(self, game_data: GameData) -> None:
-        campaign = _make_campaign(
-            game_data,
-            class_id="ranger",
-            race_id="high_elf",
-            recruit_classes=("fighter", "rogue", "cleric"),
-        )
+    def test_party_race_unlocks_special_choice(self, game_data: GameData) -> None:
+        campaign = _make_campaign(game_data, race_id="high_elf")
         event = _sample_event()
         avail_map = {a.choice.id: a for a in get_available_choices(event.nodes["start"], campaign)}
-        assert avail_map["class_only"].available is True
-        assert avail_map["class_only"].unlocked_by_tag is not None
         assert avail_map["race_only"].available is True
         assert avail_map["race_only"].unlocked_by_tag is not None
+
+    def test_choices_requiring_only_non_playable_classes_are_hidden(
+        self, game_data: GameData
+    ) -> None:
+        campaign = _make_campaign(game_data)
+        event = _sample_event()
+
+        ids = [a.choice.id for a in get_available_choices(event.nodes["start"], campaign)]
+        assert "class_only" not in ids
+        with pytest.raises(ValueError, match="not available"):
+            resolve_choice(event, "start", "class_only", campaign, rng=FixedRandom([]))
+
+    def test_tags_and_hints_name_only_playable_classes(self, game_data: GameData) -> None:
+        campaign = _make_campaign(game_data)
+        assert playable_only(("bard", "rogue", "paladin", "cleric"), campaign) == (
+            "rogue",
+            "cleric",
+        )
+
+        node = game_data.events["wayside_shrine"].nodes["shrine_start"]
+        tags = {
+            a.choice.id: a.unlocked_by_tag for a in get_available_choices(node, campaign)
+        }
+        assert tags["consecrated_prayer"] == "CLERIC"
 
 
 class TestCheckModeAndResolution:
     def test_get_check_mode_grants_advantage_for_class_race_or_flag(
         self, game_data: GameData
     ) -> None:
-        campaign = _make_campaign(
-            game_data,
-            class_id="fighter",
-            race_id="human",
-            recruit_classes=("wizard", "rogue", "cleric"),
-        )
+        campaign = _make_campaign(game_data)
         check = _sample_event().nodes["start"].choices[-1].check
         assert check is not None
 
@@ -320,117 +323,116 @@ class TestCheckModeAndResolution:
             resolve_choice(event, "start", "flag_only", campaign, rng=FixedRandom([]))
 
 
-class TestJourneyStateAndRealFourStageJourney:
-    def test_journey_progresses_across_all_four_real_stages(self, game_data: GameData) -> None:
-        journey = JourneyState.start_journey(game_data)
+def _resolution(outcome: EventOutcome) -> EventResolution:
+    return EventResolution(
+        choice_id="choice",
+        actor_id="hero",
+        check_result=None,
+        outcome=outcome,
+        applied_summary=(),
+        combat_pool_id=outcome.trigger_combat_pool_id,
+        next_node_id=outcome.next_node_id,
+    )
 
-        assert journey.event_ids == (
-            "tavern_rumors",
-            "forest_crossroads",
-            "wayside_shrine",
-            "cavern_gate",
+
+def _combat_outcome(surrender_node: str | None = "crossroads_surrender") -> EventOutcome:
+    return EventOutcome(
+        next_node_id=None,
+        outcome_text="Ambush!",
+        trigger_combat_pool_id="goblin_ambush",
+        on_victory_node_id="crossroads_victory",
+        on_surrender_node_id=surrender_node,
+    )
+
+
+def _finished_combat(outcome: CombatOutcome, surrendered: str | None = None) -> CombatState:
+    state = CombatState(combatants={}, turn_order=[])
+    state.outcome = outcome
+    state.surrendered_enemy_id = surrendered
+    return state
+
+
+class TestEventSession:
+    def test_starts_at_the_entry_or_a_given_node(self, game_data: GameData) -> None:
+        session = EventSession.start(game_data, "forest_crossroads")
+
+        assert session.event.id == "forest_crossroads"
+        assert session.current_node.id == "crossroads_start"
+        assert session.is_complete is False
+        other = EventSession.start(game_data, "forest_crossroads", "crossroads_parley")
+        assert other.current_node.id == "crossroads_parley"
+
+    @pytest.mark.parametrize(
+        ("event_id", "node_id", "message"),
+        [("nope", None, "event"), ("forest_crossroads", "nope", "node")],
+    )
+    def test_rejects_unknown_event_or_node(
+        self, game_data: GameData, event_id: str, node_id: str | None, message: str
+    ) -> None:
+        with pytest.raises(ValueError, match=message):
+            EventSession.start(game_data, event_id, node_id)
+
+    def test_advances_between_nodes_and_completes(self, game_data: GameData) -> None:
+        session = EventSession.start(game_data, "tavern_rumors")
+
+        assert session.advance("tavern_prepared") is False
+        assert session.current_node.id == "tavern_prepared"
+        with pytest.raises(ValueError, match="nope"):
+            session.advance("nope")
+
+        assert session.advance(None) is True
+        assert session.is_complete
+        with pytest.raises(ValueError, match="complete"):
+            session.advance("tavern_prepared")
+
+    def test_apply_follows_the_next_node(self, game_data: GameData) -> None:
+        session = EventSession.start(game_data, "tavern_rumors")
+        outcome = EventOutcome(next_node_id="tavern_prepared", outcome_text="ok")
+
+        assert session.apply(_resolution(outcome)) is False
+        assert session.node_id == "tavern_prepared"
+
+    @pytest.mark.parametrize(
+        ("surrendered", "surrender_node", "expected"),
+        [
+            ("enemy_1", "crossroads_surrender", "crossroads_surrender"),
+            (None, "crossroads_surrender", "crossroads_victory"),
+            ("enemy_1", None, "crossroads_victory"),
+        ],
+    )
+    def test_combat_waits_then_returns_to_victory_or_surrender(
+        self,
+        game_data: GameData,
+        surrendered: str | None,
+        surrender_node: str | None,
+        expected: str,
+    ) -> None:
+        session = EventSession.start(game_data, "forest_crossroads")
+
+        assert session.apply(_resolution(_combat_outcome(surrender_node))) is False
+        assert session.node_id == "crossroads_start"
+
+        completed = session.resolve_combat_return(
+            _finished_combat(CombatOutcome.VICTORY, surrendered)
         )
-        assert journey.stage_index == 0
-        assert journey.current_event(game_data).id == "tavern_rumors"
-        assert journey.current_node(game_data).art_id == "tavern_hearth"
-        assert journey.is_complete is False
 
-        # Advance through all 4 stages
-        assert journey.advance_to_node_or_next_stage(None, game_data) is False
-        assert journey.current_event(game_data).id == "forest_crossroads"
-        assert journey.current_node(game_data).art_id == "forest_road"
+        assert completed is False
+        assert session.node_id == expected
+        assert session.pending_victory_node_id is None
+        assert session.pending_surrender_node_id is None
 
-        assert journey.advance_to_node_or_next_stage(None, game_data) is False
-        assert journey.current_event(game_data).id == "wayside_shrine"
-        assert journey.current_node(game_data).art_id == "forest_shrine"
+    def test_victory_without_a_return_node_completes(self, game_data: GameData) -> None:
+        session = EventSession.start(game_data, "forest_crossroads")
 
-        assert journey.advance_to_node_or_next_stage(None, game_data) is False
-        assert journey.current_event(game_data).id == "cavern_gate"
-        assert journey.current_node(game_data).art_id == "cavern_gate"
+        assert session.resolve_combat_return(_finished_combat(CombatOutcome.VICTORY)) is True
+        assert session.is_complete
 
-        assert journey.advance_to_node_or_next_stage(None, game_data) is True
-        assert journey.is_complete is True
-
-    def test_resolve_combat_return_routes_surrender_vs_normal_victory(
+    def test_defeat_drops_the_pending_nodes_without_completing(
         self, game_data: GameData
     ) -> None:
-        journey = JourneyState.start_journey(game_data)
-        # Move to forest_crossroads
-        journey.advance_to_node_or_next_stage(None, game_data)
-        event = journey.current_event(game_data)
-        assert event.id == "forest_crossroads"
+        session = EventSession.start(game_data, "forest_crossroads")
+        session.apply(_resolution(_combat_outcome()))
 
-        # Find a choice/outcome that has both on_victory_node_id and on_surrender_node_id
-        combat_outcome: EventOutcome | None = None
-        for node in event.nodes.values():
-            for choice in node.choices:
-                candidates = (
-                    [choice.outcome]
-                    if choice.outcome is not None
-                    else [
-                        choice.check.success,
-                        choice.check.failure,
-                        choice.check.critical_success,
-                        choice.check.critical_failure,
-                    ]
-                    if choice.check is not None
-                    else []
-                )
-                for out in candidates:
-                    if (
-                        out is not None
-                        and out.trigger_combat_pool_id == "goblin_ambush"
-                        and out.on_surrender_node_id is not None
-                        and out.on_victory_node_id is not None
-                    ):
-                        combat_outcome = out
-                        break
-        assert combat_outcome is not None
-
-        party = [
-            Combatant(
-                id="hero",
-                name="Hero",
-                team="party",
-                sprite_id="class_fighter",
-                max_hp=12,
-                hp=12,
-                ac=16,
-                abilities=AbilityScores(STR=14, DEX=12, CON=14),
-                action_ids=("longsword_strike",),
-            )
-        ]
-        goblin = Combatant(
-            id="enemy_1",
-            name="Goblin",
-            team="enemy",
-            sprite_id="enemy_goblin",
-            max_hp=7,
-            hp=1,
-            ac=14,
-            abilities=AbilityScores(DEX=14),
-            action_ids=("scimitar_slash",),
-            template_id="goblin",
-        )
-
-        # Case 1: Surrender victory routes to on_surrender_node_id
-        journey.register_combat_trigger(combat_outcome)
-        state_surrender = start_combat(
-            party, [goblin], game_data, FixedRandom([15, 5]), surrender_enemy_id="goblin"
-        )
-        state_surrender.outcome = CombatOutcome.VICTORY
-        state_surrender.surrendered_enemy_id = "enemy_1"
-
-        completed = journey.resolve_combat_return(state_surrender, game_data)
-        assert completed is False
-        assert journey.current_node_id == combat_outcome.on_surrender_node_id
-
-        # Case 2: Standard victory routes to on_victory_node_id
-        journey.register_combat_trigger(combat_outcome)
-        state_normal = start_combat(party, [goblin], game_data, FixedRandom([15, 5]))
-        state_normal.outcome = CombatOutcome.VICTORY
-        state_normal.surrendered_enemy_id = None
-
-        completed2 = journey.resolve_combat_return(state_normal, game_data)
-        assert completed2 is False
-        assert journey.current_node_id == combat_outcome.on_victory_node_id
+        assert session.resolve_combat_return(_finished_combat(CombatOutcome.DEFEAT)) is False
+        assert session.node_id == "crossroads_start"
+        assert session.pending_victory_node_id is None

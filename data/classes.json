@@ -3,6 +3,7 @@
     "id": "barbarian",
     "name": "Barbarian",
     "sprite_id": "class_barbarian",
+    "playable": false,
     "hit_die": 12,
     "base_ac": 14,
     "base_abilities": {
@@ -21,6 +22,7 @@
     "id": "bard",
     "name": "Bard",
     "sprite_id": "class_bard",
+    "playable": false,
     "hit_die": 8,
     "base_ac": 13,
     "base_abilities": {
@@ -39,6 +41,7 @@
     "id": "cleric",
     "name": "Cleric",
     "sprite_id": "class_cleric",
+    "playable": true,
     "hit_die": 8,
     "base_ac": 15,
     "base_abilities": {
@@ -57,6 +60,7 @@
     "id": "druid",
     "name": "Druid",
     "sprite_id": "class_druid",
+    "playable": false,
     "hit_die": 8,
     "base_ac": 14,
     "base_abilities": {
@@ -75,6 +79,7 @@
     "id": "fighter",
     "name": "Fighter",
     "sprite_id": "class_fighter",
+    "playable": true,
     "hit_die": 10,
     "base_ac": 16,
     "base_abilities": {
@@ -93,6 +98,7 @@
     "id": "monk",
     "name": "Monk",
     "sprite_id": "class_monk",
+    "playable": false,
     "hit_die": 8,
     "base_ac": 15,
     "base_abilities": {
@@ -111,6 +117,7 @@
     "id": "paladin",
     "name": "Paladin",
     "sprite_id": "class_paladin",
+    "playable": false,
     "hit_die": 10,
     "base_ac": 16,
     "base_abilities": {
@@ -129,6 +136,7 @@
     "id": "ranger",
     "name": "Ranger",
     "sprite_id": "class_ranger",
+    "playable": false,
     "hit_die": 10,
     "base_ac": 14,
     "base_abilities": {
@@ -147,6 +155,7 @@
     "id": "rogue",
     "name": "Rogue",
     "sprite_id": "class_rogue",
+    "playable": true,
     "hit_die": 8,
     "base_ac": 14,
     "base_abilities": {
@@ -165,6 +174,7 @@
     "id": "sorcerer",
     "name": "Sorcerer",
     "sprite_id": "class_sorcerer",
+    "playable": false,
     "hit_die": 6,
     "base_ac": 12,
     "base_abilities": {
@@ -183,6 +193,7 @@
     "id": "warlock",
     "name": "Warlock",
     "sprite_id": "class_warlock",
+    "playable": false,
     "hit_die": 8,
     "base_ac": 13,
     "base_abilities": {
@@ -201,6 +212,7 @@
     "id": "wizard",
     "name": "Wizard",
     "sprite_id": "class_wizard",
+    "playable": true,
     "hit_die": 6,
     "base_ac": 12,
     "base_abilities": {

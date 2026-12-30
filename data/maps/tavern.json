@@ -1,0 +1,42 @@
+{
+  "id": "tavern",
+  "name": "The Gilded Tankard",
+  "legend": {"#": "wood_wall", ".": "wood_floor", "P": "pillar", "t": "table"},
+  "tiles": [
+    "##################",
+    "#.......P..P#....#",
+    "#...........#..P.#",
+    "#tttt.......#....#",
+    "#................#",
+    "#................#",
+    "#..tt............#",
+    "#................#",
+    "#..tt........tt..#",
+    "#................#",
+    "#................#",
+    "#########.########"
+  ],
+  "elevation": [
+    "000000000000000000",
+    "000000000000000000",
+    "000000000000000000",
+    "000000000000000000",
+    "000000000000000000",
+    "000000000000000000",
+    "000000000000000000",
+    "000000000000000000",
+    "000000000000000000",
+    "000000000000000000",
+    "000000000000000000",
+    "000000000000000000"
+  ],
+  "spawn": [8, 6],
+  "npcs": [
+    {"id": "innkeeper", "name": "Innkeeper Martha", "sprite_id": "innkeeper", "position": [5, 2], "waypoints": [], "message": "Sit, eat, and sleep soundly. The road will still be there tomorrow.", "event": {"event_id": "tavern_rumors", "node_id": "tavern_start"}, "service": "long_rest"},
+    {"id": "training_master", "name": "Training Master", "sprite_id": "guard", "position": [14, 3], "waypoints": [], "message": "Care to warm up your sword arm before the road?", "service": "training"}
+  ],
+  "triggers": [],
+  "exits": [
+    {"id": "tavern_door", "position": [9, 11], "target_map": "forest", "target_position": [2, 8], "required_events": ["tavern_rumors"], "locked_message": "Martha calls from the bar: 'Hear me out before you set off.'"}
+  ]
+}

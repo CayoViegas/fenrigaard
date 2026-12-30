@@ -143,6 +143,8 @@ class TestBuildCharacters:
 
         with pytest.raises(ValueError, match="class"):
             build_player_character("Hero", "human", "unknown_class", valid_base, game_data)
+        with pytest.raises(ValueError, match="not playable"):
+            build_player_character("Hero", "human", "paladin", valid_base, game_data)
 
         too_low = AbilityScores(STR=2, DEX=10, CON=10, INT=10, WIS=10, CHA=10)
         with pytest.raises(ValueError, match="between 3 and 20"):

@@ -1,4 +1,4 @@
-"""Pure-Python branching narrative events engine and multi-stage journey tracker."""
+"""Pure-Python branching narrative events engine."""
 
 from __future__ import annotations
 
@@ -44,13 +44,25 @@ class EventResolution:
     next_node_id: str | None
 
 
+def playable_only(class_ids: tuple[str, ...], campaign: CampaignState) -> tuple[str, ...]:
+    """Filter `class_ids` down to the playable ones; used for anything shown to the player."""
+    return tuple(cls_id for cls_id in class_ids if cls_id in campaign.playable_classes)
+
+
 def get_available_choices(node: EventNode, campaign: CampaignState) -> list[ChoiceAvailability]:
-    """Evaluate flag, class, and race requirements for every choice on `node`."""
+    """Evaluate flag, class, and race requirements for the choices on `node`.
+
+    Choices that require only non-playable classes are left out entirely.
+    """
     party_classes = {member.class_id for member in campaign.active_party if member.class_id}
     party_races = {member.race_id for member in campaign.active_party if member.race_id}
 
     results: list[ChoiceAvailability] = []
     for choice in node.choices:
+        required_classes = playable_only(choice.required_classes, campaign)
+        if choice.required_classes and not required_classes:
+            continue
+
         blocked_flag = next(
             (flag for flag in choice.forbidden_flags if flag in campaign.story_flags),
             None,
@@ -78,10 +90,8 @@ def get_available_choices(node: EventNode, campaign: CampaignState) -> list[Choi
             )
             continue
 
-        if choice.required_classes and not any(
-            cls_id in party_classes for cls_id in choice.required_classes
-        ):
-            labels = " / ".join(cls_id.replace("_", " ").title() for cls_id in choice.required_classes)
+        if required_classes and not any(cls_id in party_classes for cls_id in required_classes):
+            labels = " / ".join(cls_id.replace("_", " ").title() for cls_id in required_classes)
             results.append(
                 ChoiceAvailability(
                     choice=choice,
@@ -105,8 +115,8 @@ def get_available_choices(node: EventNode, campaign: CampaignState) -> list[Choi
             continue
 
         tag: str | None = None
-        if choice.required_classes:
-            tag = " / ".join(cls_id.upper() for cls_id in choice.required_classes)
+        if required_classes:
+            tag = " / ".join(cls_id.upper() for cls_id in required_classes)
         elif choice.required_races:
             tag = " / ".join(race_id.replace("_", " ").upper() for race_id in choice.required_races)
         elif choice.required_flags:
@@ -152,6 +162,8 @@ def resolve_choice(
         item.choice.id: item for item in get_available_choices(node, campaign)
     }
     if choice_id not in availability_by_id:
+        if any(choice.id == choice_id for choice in node.choices):
+            raise ValueError(f"Choice '{choice_id}' is not available: no playable class.")
         raise ValueError(f"Unknown choice id '{choice_id}' on node '{node_id}'.")
     availability = availability_by_id[choice_id]
     if not availability.available:
@@ -237,82 +249,64 @@ def resolve_choice(
 
 
 @dataclass
-class JourneyState:
-    """Tracks progression across the ordered multi-stage narrative journey."""
+class EventSession:
+    """One running narrative event: where it is and where combat returns to."""
 
-    event_ids: tuple[str, ...]
-    stage_index: int = 0
-    current_node_id: str = ""
+    event: NarrativeEvent
+    node_id: str
     pending_victory_node_id: str | None = None
     pending_surrender_node_id: str | None = None
     is_complete: bool = False
 
     @classmethod
-    def start_journey(cls, data: GameData) -> JourneyState:
-        """Create a fresh `JourneyState` starting at the first event in `data.journey_order`."""
-        if not data.journey_order:
-            raise ValueError("Cannot start journey: no events configured in journey_order.")
-        first_event_id = data.journey_order[0]
-        if first_event_id not in data.events:
-            raise ValueError(f"Journey event '{first_event_id}' not found in game data.")
-        first_event = data.events[first_event_id]
-        return cls(
-            event_ids=data.journey_order,
-            stage_index=0,
-            current_node_id=first_event.entry_node_id,
-            is_complete=False,
-        )
+    def start(cls, data: GameData, event_id: str, node_id: str | None = None) -> EventSession:
+        """Open `event_id` at `node_id`, or at its entry node."""
+        event = data.events.get(event_id)
+        if event is None:
+            raise ValueError(f"Unknown event id '{event_id}'.")
+        node_id = event.entry_node_id if node_id is None else node_id
+        if node_id not in event.nodes:
+            raise ValueError(f"Unknown node id '{node_id}' in event '{event_id}'.")
+        return cls(event=event, node_id=node_id)
 
-    def current_event(self, data: GameData) -> NarrativeEvent:
-        """Return the active `NarrativeEvent` for the current journey stage."""
-        return data.events[self.event_ids[self.stage_index]]
+    @property
+    def current_node(self) -> EventNode:
+        return self.event.nodes[self.node_id]
 
-    def current_node(self, data: GameData) -> EventNode:
-        """Return the active `EventNode` inside the current stage's event."""
-        return self.current_event(data).nodes[self.current_node_id]
-
-    def register_combat_trigger(self, outcome: EventOutcome) -> None:
-        """Store post-combat return nodes before transitioning into `CombatScene`."""
-        self.pending_victory_node_id = outcome.on_victory_node_id
-        self.pending_surrender_node_id = outcome.on_surrender_node_id
-
-    def advance_to_node_or_next_stage(
-        self,
-        next_node_id: str | None,
-        data: GameData,
-    ) -> bool:
-        """Move to `next_node_id` or advance to the next stage; returns True when journey ends."""
-        if next_node_id is not None:
-            event = self.current_event(data)
-            if next_node_id not in event.nodes:
-                raise ValueError(f"Unknown next_node_id '{next_node_id}' in event '{event.id}'.")
-            self.current_node_id = next_node_id
-            return False
-
-        self.stage_index += 1
-        if self.stage_index >= len(self.event_ids):
+    def advance(self, next_node_id: str | None) -> bool:
+        """Move to `next_node_id`, or finish the event on None; returns `is_complete`."""
+        if self.is_complete:
+            raise ValueError(f"Event '{self.event.id}' is already complete.")
+        if next_node_id is None:
             self.is_complete = True
-            return True
+        elif next_node_id in self.event.nodes:
+            self.node_id = next_node_id
+        else:
+            raise ValueError(f"Unknown node id '{next_node_id}' in event '{self.event.id}'.")
+        return self.is_complete
 
-        next_event = data.events[self.event_ids[self.stage_index]]
-        self.current_node_id = next_event.entry_node_id
+    def apply(self, resolution: EventResolution) -> bool:
+        """Follow a resolved choice; returns `is_complete`.
+
+        A choice that starts combat stays on its node until `resolve_combat_return`.
+        """
+        if resolution.combat_pool_id is None:
+            return self.advance(resolution.next_node_id)
+        self.pending_victory_node_id = resolution.outcome.on_victory_node_id
+        self.pending_surrender_node_id = resolution.outcome.on_surrender_node_id
         return False
 
-    def resolve_combat_return(self, combat_state: CombatState, data: GameData) -> bool:
-        """Advance the journey after a victorious combat encounter, honoring surrender branches."""
-        if combat_state.outcome is not CombatOutcome.VICTORY:
-            self.pending_victory_node_id = None
-            self.pending_surrender_node_id = None
-            return False
+    def resolve_combat_return(self, combat_state: CombatState) -> bool:
+        """Continue after a victory, honoring surrender branches; returns `is_complete`.
 
-        if (
-            combat_state.surrendered_enemy_id is not None
-            and self.pending_surrender_node_id is not None
-        ):
-            target_node_id = self.pending_surrender_node_id
-        else:
-            target_node_id = self.pending_victory_node_id
-
+        A defeat only drops the pending nodes: the game is over.
+        """
+        surrender_id = self.pending_surrender_node_id
+        target = self.pending_victory_node_id
         self.pending_victory_node_id = None
         self.pending_surrender_node_id = None
-        return self.advance_to_node_or_next_stage(target_node_id, data)
+        if combat_state.outcome is not CombatOutcome.VICTORY:
+            return False
+        if combat_state.surrendered_enemy_id is not None and surrender_id is not None:
+            target = surrender_id
+        return self.advance(target)

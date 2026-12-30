@@ -1,59 +1,35 @@
-"""Pure-Python campaign state and Tavern party management."""
+"""Pure-Python campaign state and party management."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 
 from fenrigaard.core.character_creation import build_companion_combatant
-from fenrigaard.core.models import Combatant, CombatOutcome, CombatState, GameData
+from fenrigaard.core.models import (
+    Combatant,
+    CombatOutcome,
+    CombatState,
+    CompanionTemplate,
+    GameData,
+)
 
 MAX_PARTY_SIZE = 4
 
 
 @dataclass
 class CampaignState:
-    """Persistent campaign state tracking the player, active party, and Tavern roster."""
+    """Persistent campaign state tracking the player and the fixed party."""
 
     player: Combatant
     active_party: list[Combatant]
-    tavern_companions: list[Combatant]
+    playable_classes: frozenset[str]
     victories: int = 0
     defeats: int = 0
     story_flags: set[str] = field(default_factory=set)
 
     def can_embark(self) -> bool:
-        """Return True only when the active party is full (`MAX_PARTY_SIZE`)."""
+        """Return True only when the party is full (`MAX_PARTY_SIZE`)."""
         return len(self.active_party) == MAX_PARTY_SIZE
-
-    def recruit_companion(self, companion_id: str) -> Combatant:
-        """Move a companion from the Tavern roster into the active party."""
-        if len(self.active_party) >= MAX_PARTY_SIZE:
-            raise ValueError(
-                f"Active party is already full ({MAX_PARTY_SIZE}/{MAX_PARTY_SIZE})."
-            )
-        if any(member.id == companion_id for member in self.active_party):
-            raise ValueError(f"Companion '{companion_id}' is already in the active party.")
-
-        for idx, companion in enumerate(self.tavern_companions):
-            if companion.id == companion_id:
-                recruited = self.tavern_companions.pop(idx)
-                self.active_party.append(recruited)
-                return recruited
-
-        raise ValueError(f"Companion '{companion_id}' not found in the Tavern roster.")
-
-    def dismiss_companion(self, companion_id: str) -> Combatant:
-        """Remove a recruited companion from the active party back to the Tavern."""
-        if companion_id == self.player.id:
-            raise ValueError("Cannot dismiss the player hero from the active party.")
-
-        for idx, member in enumerate(self.active_party):
-            if member.id == companion_id:
-                dismissed = self.active_party.pop(idx)
-                self.tavern_companions.append(dismissed)
-                return dismissed
-
-        raise ValueError(f"Companion '{companion_id}' is not in the active party.")
 
     def long_rest(self) -> None:
         """Restore full HP and clear temporary bonuses for all active party members."""
@@ -65,7 +41,7 @@ class CampaignState:
         """Return combat-ready copies of the active party (requires a full 4/4 party)."""
         if not self.can_embark():
             raise ValueError(
-                f"Party must be full ({len(self.active_party)}/{MAX_PARTY_SIZE}) before embarking."
+                f"Party must be full ({len(self.active_party)}/{MAX_PARTY_SIZE}) before a fight."
             )
         return [replace(member, temp_ac_bonus=0) for member in self.active_party]
 
@@ -84,16 +60,24 @@ class CampaignState:
 
 
 def create_campaign(player: Combatant, data: GameData) -> CampaignState:
-    """Initialize a new `CampaignState` with all non-matching class companions in the Tavern."""
-    tavern_companions = [
+    """Initialize a campaign: the leader plus one companion per other playable class."""
+    playable = frozenset(cls.id for cls in data.classes.values() if cls.playable)
+    # One companion per playable class, in the order companions are listed in data.
+    companions: dict[str, CompanionTemplate] = {}
+    for template in data.companions.values():
+        if template.class_id in playable:
+            companions.setdefault(template.class_id, template)
+    missing = playable - companions.keys()
+    if missing:
+        raise ValueError(f"No companion is defined for playable class '{min(missing)}'.")
+
+    party = [player] + [
         build_companion_combatant(template, data)
-        for template in data.companions.values()
-        if template.class_id != player.class_id
+        for class_id, template in companions.items()
+        if class_id != player.class_id
     ]
     return CampaignState(
         player=player,
-        active_party=[player],
-        tavern_companions=tavern_companions,
-        victories=0,
-        defeats=0,
+        active_party=party,
+        playable_classes=playable,
     )

@@ -82,7 +82,7 @@
               "description": "Leave the hearth behind without delay.",
               "outcome": {
                 "next_node_id": null,
-                "outcome_text": "You push open the heavy oak door and step into the crisp mist of the Whispering Forest."
+                "outcome_text": "You shoulder your pack and turn toward the heavy oak door. The crisp mist of the Whispering Forest waits beyond it."
               }
             }
           ]
@@ -108,6 +108,7 @@
           "title": "The Overturned Cart",
           "speaker": "Goblin Lookout",
           "art_id": "forest_road",
+          "backdrop": true,
           "text": "Mist curls around a splintered merchant wagon blocking the crossroads. Yellow eyes glint behind the mossy boulders, and a shrill voice barks from the ridge: 'Drop your coin pouches, tall-folk, or feed the wolves!'",
           "is_terminal": false,
           "choices": [
@@ -310,6 +311,7 @@
           "title": "The Moss-Covered Altar",
           "speaker": null,
           "art_id": "forest_shrine",
+          "backdrop": true,
           "text": "Moonlight pierces the canopy onto a weathered stone shrine wrapped in ivy. Faint blue runes pulse along the altar rim, while a glinting tripwire coils around a silver offering bowl.",
           "is_terminal": false,
           "choices": [
@@ -438,6 +440,7 @@
           "title": "Threshold of the Deep",
           "speaker": "Raider Gatekeeper",
           "art_id": "cavern_gate",
+          "backdrop": true,
           "text": "Iron braziers hiss on either side of a jagged stone tunnel carved into the mountainside. Armed raiders lean on notched axes beside the heavy portcullis, while a rusted drainage grate sits half-hidden in the shadow of the cliff.",
           "is_terminal": false,
           "choices": [
