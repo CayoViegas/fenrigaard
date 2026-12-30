@@ -1,15 +1,18 @@
 """Tests for the exploration state: movement, patrols, triggers, and interaction."""
 
-from pathlib import Path
-
 import pytest
 
-from fenrigaard.core.exploration import ExplorationState, MessageRequest, NpcMove
+from fenrigaard.core.exploration import (
+    EventRequest,
+    ExplorationState,
+    MessageRequest,
+    NpcMove,
+    ServiceRequest,
+)
 from fenrigaard.core.grid import GridMap, Position, Tile
-from fenrigaard.core.maps import MapData, NpcDef, TriggerDef
-from fenrigaard.data_loader.map_loader import load_map
+from fenrigaard.core.maps import EventRef, MapData, NpcDef, TriggerDef
+from map_fixtures import load_fixture_map
 
-DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 
 
 def make_npc(npc_id: str, position: Position, *waypoints: Position) -> NpcDef:
@@ -260,8 +263,66 @@ def test_unknown_npc_id_raises():
         state.interact("ghost")
 
 
-def test_shipped_test_map_runs_its_patrol_and_triggers():
-    state = ExplorationState(load_map(DATA_DIR, "test_grounds"))
+def _speaker(**fields) -> NpcDef:
+    return NpcDef(
+        id="martha",
+        name="Martha",
+        sprite_id="martha",
+        position=(1, 0),
+        waypoints=(),
+        message="Welcome back.",
+        **fields,
+    )
+
+
+def test_npc_event_comes_first_then_its_service() -> None:
+    npc = _speaker(event=EventRef("rumors", "start"), service="long_rest")
+    state = make_state("..", npcs=(npc,))
+
+    assert state.interact() == EventRequest(
+        event_id="rumors", node_id="start", source_id="martha", speaker="Martha"
+    )
+
+    state.resolved_events.add("rumors")
+
+    assert state.interact() == ServiceRequest(
+        service="long_rest", speaker="Martha", text="Welcome back.", source_id="martha"
+    )
+
+
+def test_npc_with_a_resolved_event_and_no_service_says_its_message() -> None:
+    state = make_state("..", npcs=(_speaker(event=EventRef("rumors", "start")),))
+    state.resolved_events.add("rumors")
+
+    assert state.interact() == MessageRequest("Martha", "Welcome back.", "martha")
+
+
+def test_event_trigger_fires_until_its_event_is_resolved() -> None:
+    trigger = TriggerDef(id="trap", position=(1, 0), once=True, event=EventRef("ambush", "go"))
+    state = make_state("...", triggers=(trigger,))
+    expected = (EventRequest(event_id="ambush", node_id="go", source_id="trap", speaker=None),)
+
+    first, _, again = walk(state, (1, 0), (2, 0), (1, 0))
+    assert first.requests == again.requests == expected
+
+    state.resolved_events.add("ambush")
+    _, back = walk(state, (2, 0), (1, 0))
+    assert back.requests == ()
+
+
+def test_trigger_with_message_and_event_requests_both() -> None:
+    trigger = TriggerDef(
+        id="trap", position=(1, 0), once=True, message="Snap.", event=EventRef("ambush", "go")
+    )
+    state = make_state("..", triggers=(trigger,))
+
+    requests = state.try_step((1, 0)).requests
+
+    assert [type(request) for request in requests] == [MessageRequest, EventRequest]
+
+
+def test_fixture_map_runs_its_patrol_and_triggers():
+    state = ExplorationState(load_fixture_map("test_grounds"))
     start = state.npc_positions["patrol_guard"]
 
     visited = [start]

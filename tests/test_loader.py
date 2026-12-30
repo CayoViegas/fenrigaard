@@ -70,6 +70,7 @@ def _create_valid_data_dir(tmp_path: Path) -> Path:
                 "id": "fighter",
                 "name": "Fighter",
                 "sprite_id": "class_fighter",
+                "playable": True,
                 "hit_die": 10,
                 "base_ac": 16,
                 "base_abilities": {
@@ -294,6 +295,27 @@ class TestLoaderValidation:
         assert data.enemies["goblin"].attack_bonus == 4
         assert data.encounters["ambush"].entries[0].enemy_id == "goblin"
 
+    @pytest.mark.parametrize("bad_value", ["yes", 1, None])
+    def test_playable_flag_must_be_boolean(self, tmp_path: Path, bad_value: object) -> None:
+        data_dir = _create_valid_data_dir(tmp_path)
+        path = data_dir / "classes.json"
+        classes = json.loads(path.read_text(encoding="utf-8"))
+        classes[0]["playable"] = bad_value
+        _write_json(path, classes)
+
+        with pytest.raises(ValueError, match="playable"):
+            load_game_data(data_dir)
+
+    def test_only_the_four_core_classes_are_playable(self) -> None:
+        data = load_game_data(REAL_DATA_DIR)
+
+        assert {c.id for c in data.classes.values() if c.playable} == {
+            "fighter",
+            "rogue",
+            "wizard",
+            "cleric",
+        }
+
     def test_missing_file_raises_value_error(self, tmp_path: Path) -> None:
         data_dir = _create_valid_data_dir(tmp_path)
         (data_dir / "enemies.json").unlink()
@@ -468,6 +490,29 @@ class TestLoaderValidation:
 
         with pytest.raises(ValueError, match="dc"):
             load_game_data(data_dir3)
+
+
+class TestNodeBackdrop:
+    def test_backdrop_defaults_to_false_and_is_read(self, tmp_path: Path) -> None:
+        data_dir = _create_valid_data_dir(tmp_path)
+        events = json.loads((data_dir / "events.json").read_text(encoding="utf-8"))
+        nodes = events["events"][0]["nodes"]
+        nodes[0]["backdrop"] = True
+        _write_json(data_dir / "events.json", events)
+
+        loaded = load_game_data(data_dir).events[events["events"][0]["id"]].nodes
+
+        assert loaded[nodes[0]["id"]].backdrop is True
+        assert loaded[nodes[1]["id"]].backdrop is False
+
+    def test_backdrop_must_be_a_boolean(self, tmp_path: Path) -> None:
+        data_dir = _create_valid_data_dir(tmp_path)
+        events = json.loads((data_dir / "events.json").read_text(encoding="utf-8"))
+        events["events"][0]["nodes"][0]["backdrop"] = "yes"
+        _write_json(data_dir / "events.json", events)
+
+        with pytest.raises(ValueError, match="backdrop"):
+            load_game_data(data_dir)
 
 
 def test_data_loader_modules_do_not_import_pygame() -> None:

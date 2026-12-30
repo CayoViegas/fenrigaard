@@ -6,18 +6,41 @@ This is the only module that knows the map file format.
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
 from fenrigaard.core.grid import Cover, GridMap, Position, Tile
-from fenrigaard.core.maps import MapData, NpcDef, TriggerDef
-from fenrigaard.data_loader.loader import _read_json_list, _require_int, _require_str
+from fenrigaard.core.maps import SERVICES, EventRef, ExitDef, MapData, NpcDef, TriggerDef
+from fenrigaard.core.models import NarrativeEvent
+from fenrigaard.data_loader.loader import (
+    _parse_str_tuple,
+    _read_json_list,
+    _require_int,
+    _require_str,
+)
 
 _DIGITS = "0123456789"
 
 
+def load_maps(data_dir: Path, events: Mapping[str, NarrativeEvent]) -> dict[str, MapData]:
+    """Load every `maps/*.json` and validate the links between maps and to events."""
+    base_dir = Path(data_dir)
+    maps = {
+        path.stem: load_map(base_dir, path.stem)
+        for path in sorted((base_dir / "maps").glob("*.json"))
+    }
+    for map_data in maps.values():
+        _check_event_links(map_data, events)
+        _check_exit_targets(map_data, maps)
+    return maps
+
+
 def load_map(data_dir: Path, map_id: str) -> MapData:
-    """Load `maps/<map_id>.json` from `data_dir`, building a new grid on each call."""
+    """Load `maps/<map_id>.json` from `data_dir`, building a new grid on each call.
+
+    Links to other maps and to events are only checked by `load_maps`.
+    """
     base_dir = Path(data_dir)
     terrains = _load_terrains(base_dir)
     filename = f"maps/{map_id}.json"
@@ -34,12 +57,22 @@ def load_map(data_dir: Path, map_id: str) -> MapData:
     npcs = _parse_npcs(raw, grid, ctx)
     triggers = _parse_triggers(raw, grid, ctx)
 
-    _reject_overlaps(
-        [("spawn", spawn), *((f"npc '{npc.id}'", npc.position) for npc in npcs)], ctx
-    )
-    _reject_overlaps([(f"trigger '{t.id}'", t.position) for t in triggers], ctx)
+    exits = _parse_exits(raw, grid, ctx)
 
-    return MapData(id=map_id, name=name, grid=grid, spawn=spawn, npcs=npcs, triggers=triggers)
+    occupied = [("spawn", spawn), *((f"npc '{npc.id}'", npc.position) for npc in npcs)]
+    exit_tiles = [(f"exit '{e.id}'", e.position) for e in exits]
+    _reject_overlaps([*occupied, *exit_tiles], ctx)
+    _reject_overlaps([*((f"trigger '{t.id}'", t.position) for t in triggers), *exit_tiles], ctx)
+
+    return MapData(
+        id=map_id,
+        name=name,
+        grid=grid,
+        spawn=spawn,
+        npcs=npcs,
+        triggers=triggers,
+        exits=exits,
+    )
 
 
 def _read_json_object(data_dir: Path, filename: str) -> dict[str, Any]:
@@ -94,6 +127,7 @@ def _load_terrains(data_dir: Path) -> dict[str, dict[str, Any]]:
             "blocks_vision": _require_bool(item, "blocks_vision", ctx),
             "cover": cover,
             "is_stairs": _require_bool(item, "stairs", ctx),
+            "terrain": terrain_id,
         }
     return terrains
 
@@ -148,20 +182,30 @@ def _build_grid(
     return GridMap(rows)
 
 
-def _parse_position(raw: Any, grid: GridMap, context: str) -> Position:
-    """Parse an `[x, y]` position that must be a walkable tile of `grid`."""
+def _parse_coordinates(raw: Any, context: str) -> Position:
+    """Parse an `[x, y]` pair of integers."""
     if (
         not isinstance(raw, list)
         or len(raw) != 2
         or any(isinstance(value, bool) or not isinstance(value, int) for value in raw)
     ):
         raise ValueError(f"Field {context} must be a position [x, y] of two integers.")
-    position = (raw[0], raw[1])
+    return (raw[0], raw[1])
+
+
+def _parse_position(raw: Any, grid: GridMap, context: str) -> Position:
+    """Parse an `[x, y]` position that must be a walkable tile of `grid`."""
+    position = _parse_coordinates(raw, context)
+    _require_walkable(position, grid, context)
+    return position
+
+
+def _require_walkable(position: Position, grid: GridMap, context: str) -> None:
+    raw = list(position)
     if not grid.in_bounds(position):
         raise ValueError(f"Position {raw} of {context} is outside the map.")
     if not grid.tile(position).is_walkable:
         raise ValueError(f"Position {raw} of {context} is not walkable.")
-    return position
 
 
 def _parse_entries(
@@ -193,21 +237,109 @@ def _parse_npcs(raw: dict[str, Any], grid: GridMap, context: str) -> tuple[NpcDe
                 for waypoint in _require_list(item, "waypoints", ctx)
             ),
             message=_require_str(item, "message", ctx),
+            event=_parse_event_ref(item, ctx),
+            hide_after_event=_optional_str(item, "hide_after_event", ctx),
+            service=_parse_service(item, ctx),
         )
         for npc_id, ctx, item in _parse_entries(raw, "npcs", "npc", context)
     )
 
 
+def _optional_str(obj: dict[str, Any], key: str, context: str) -> str | None:
+    return None if obj.get(key) is None else _require_str(obj, key, context)
+
+
+def _parse_event_ref(item: dict[str, Any], context: str) -> EventRef | None:
+    raw = item.get("event")
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise ValueError(f"Field 'event' in {context} must be an object.")
+    return EventRef(
+        event_id=_require_str(raw, "event_id", f"{context}.event"),
+        node_id=_require_str(raw, "node_id", f"{context}.event"),
+    )
+
+
+def _parse_service(item: dict[str, Any], context: str) -> str | None:
+    service = _optional_str(item, "service", context)
+    if service is not None and service not in SERVICES:
+        raise ValueError(f"Unknown service '{service}' in {context}.")
+    return service
+
+
 def _parse_triggers(raw: dict[str, Any], grid: GridMap, context: str) -> tuple[TriggerDef, ...]:
-    return tuple(
-        TriggerDef(
+    triggers: list[TriggerDef] = []
+    for trigger_id, ctx, item in _parse_entries(raw, "triggers", "trigger", context):
+        trigger = TriggerDef(
             id=trigger_id,
             position=_parse_position(item.get("position"), grid, f"{ctx}.position"),
-            message=_require_str(item, "message", ctx),
             once=_require_bool(item, "once", ctx),
+            message=_optional_str(item, "message", ctx),
+            event=_parse_event_ref(item, ctx),
         )
-        for trigger_id, ctx, item in _parse_entries(raw, "triggers", "trigger", context)
-    )
+        if trigger.message is None and trigger.event is None:
+            raise ValueError(f"{ctx} needs a 'message' or 'event'.")
+        triggers.append(trigger)
+    return tuple(triggers)
+
+
+def _parse_exits(raw: dict[str, Any], grid: GridMap, context: str) -> tuple[ExitDef, ...]:
+    if "exits" not in raw:
+        return ()
+    exits: list[ExitDef] = []
+    for exit_id, ctx, item in _parse_entries(raw, "exits", "exit", context):
+        exit_def = ExitDef(
+            id=exit_id,
+            position=_parse_position(item.get("position"), grid, f"{ctx}.position"),
+            target_map=_require_str(item, "target_map", ctx),
+            # Walkability depends on the destination map: see `_check_exit_targets`.
+            target_position=_parse_coordinates(
+                item.get("target_position"), f"{ctx}.target_position"
+            ),
+            required_flag=_optional_str(item, "required_flag", ctx),
+            required_events=_parse_str_tuple(item, "required_events", ctx),
+            locked_message=_optional_str(item, "locked_message", ctx),
+        )
+        lockable = exit_def.required_flag is not None or exit_def.required_events
+        if lockable and exit_def.locked_message is None:
+            raise ValueError(f"{ctx} can be locked, so it needs a 'locked_message'.")
+        exits.append(exit_def)
+    return tuple(exits)
+
+
+def _check_event_links(map_data: MapData, events: Mapping[str, NarrativeEvent]) -> None:
+    def require_event(event_id: str, context: str) -> NarrativeEvent:
+        if event_id not in events:
+            raise ValueError(f"Unknown event '{event_id}' in {context}.")
+        return events[event_id]
+
+    ctx = f"map '{map_data.id}'"
+    sources = [
+        *((f"{ctx}.npc '{npc.id}'", npc.event) for npc in map_data.npcs),
+        *((f"{ctx}.trigger '{t.id}'", t.event) for t in map_data.triggers),
+    ]
+    for source, ref in sources:
+        if ref is not None and ref.node_id not in require_event(ref.event_id, source).nodes:
+            raise ValueError(f"Unknown node '{ref.node_id}' of '{ref.event_id}' in {source}.")
+    for npc in map_data.npcs:
+        if npc.hide_after_event is not None:
+            require_event(npc.hide_after_event, f"{ctx}.npc '{npc.id}'")
+    for exit_def in map_data.exits:
+        for event_id in exit_def.required_events:
+            require_event(event_id, f"{ctx}.exit '{exit_def.id}'")
+
+
+def _check_exit_targets(map_data: MapData, maps: Mapping[str, MapData]) -> None:
+    for exit_def in map_data.exits:
+        ctx = f"map '{map_data.id}'.exit '{exit_def.id}'"
+        target = maps.get(exit_def.target_map)
+        if target is None:
+            raise ValueError(f"Unknown target map '{exit_def.target_map}' in {ctx}.")
+        arrival = exit_def.target_position
+        _require_walkable(arrival, target.grid, f"{ctx}.target_position")
+        if any(npc.position == arrival for npc in target.npcs):
+            raise ValueError(f"Arrival {list(arrival)} of {ctx} is where an NPC stands.")
 
 
 def _reject_overlaps(placed: list[tuple[str, Position]], context: str) -> None:

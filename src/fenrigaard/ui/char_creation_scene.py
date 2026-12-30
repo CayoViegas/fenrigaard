@@ -84,13 +84,15 @@ class CharCreationScene:
         self.screen_size = screen_size
 
         self.race_ids: tuple[str, ...] = tuple(data.races.keys())
-        self.class_ids: tuple[str, ...] = tuple(data.classes.keys())
+        self.class_ids: tuple[str, ...] = tuple(
+            class_id for class_id, cls in data.classes.items() if cls.playable
+        )
 
         self.hero_name: str = _RANDOM_NAMES[0]
         self.name_focused: bool = False
         self.selected_race_id: str = self.race_ids[0]
         self.selected_class_id: str = (
-            "fighter" if "fighter" in data.classes else self.class_ids[0]
+            "fighter" if "fighter" in self.class_ids else self.class_ids[0]
         )
 
         # Ability allocation state
@@ -821,7 +823,7 @@ class CharCreationScene:
             msg_surf = self._font_body.render("Enter a Hero Name to continue.", True, _AMBER)
         else:
             msg_surf = self._font_small.render(
-                "Choose Race, Class & Ability Scores, then enter the Tavern to recruit your 4-hero party.",
+                "Choose Race, Class & Ability Scores, then enter the Tavern with your party of four.",
                 True,
                 _TEXT_MUTED,
             )

@@ -87,6 +87,7 @@ class CombatScene:
         on_return_to_tavern: Callable[[CombatState], None] | None = None,
         encounter_pool_id: str | None = None,
         return_button_label: str = "Return to Tavern",
+        allow_restart: bool = True,
     ) -> None:
         self.data = data
         self.assets = assets
@@ -96,6 +97,9 @@ class CombatScene:
         self.on_return_to_tavern = on_return_to_tavern
         self.encounter_pool_id = encounter_pool_id
         self.return_button_label = return_button_label
+        # A campaign fight cannot be rerolled, and Escape must not quit the game mid-event.
+        self.allow_restart = allow_restart
+        self.handles_escape = not allow_restart
         self._party_template: list[Combatant] | None = (
             [replace(member, temp_ac_bonus=0) for member in party]
             if party is not None
@@ -241,7 +245,7 @@ class CombatScene:
             return
 
         if event.type == pygame.KEYDOWN:
-            if event.key == pygame.K_r:
+            if event.key == pygame.K_r and self.allow_restart:
                 self.start_new_fight()
                 return
 
@@ -512,7 +516,12 @@ class CombatScene:
             banner_w,
             banner_h,
         )
-        if self.on_return_to_tavern is not None:
+        if self.on_return_to_tavern is not None and not self.allow_restart:
+            self.return_tavern_button_rect = pygame.Rect(
+                banner_rect.centerx - 135, banner_rect.bottom - 58, 270, 42
+            )
+            self.restart_button_rect = pygame.Rect(0, 0, 0, 0)
+        elif self.on_return_to_tavern is not None:
             btn_w = 236
             gap = 16
             left_btn_x = banner_rect.centerx - btn_w - gap // 2
@@ -555,8 +564,11 @@ class CombatScene:
         round_text = self._font_heading.render(f"Round {self.state.round_number}", True, _GOLD)
         surface.blit(round_text, (bar_rect.x + 14, bar_rect.y + 8))
 
+        controls = "1-9: Action  |  Click/Enter: Target  |  Space/Continue: Advance Roll"
+        if self.allow_restart:
+            controls += "  |  R: New Fight  |  Esc: Quit"
         hint = self._font_small.render(
-            "1-9: Action  |  Click/Enter: Target  |  Space/Continue: Advance Roll  |  R: New Fight  |  Esc: Quit",
+            controls,
             True,
             _TEXT_MUTED,
         )
@@ -861,11 +873,13 @@ class CombatScene:
             return
 
         if not self.is_player_turn:
-            msg = (
-                "Press R or click New Random Fight to start another battle."
-                if self.state.outcome is not CombatOutcome.ONGOING
-                else "Waiting for enemy action..."
-            )
+            over = self.state.outcome is not CombatOutcome.ONGOING
+            if not over:
+                msg = "Waiting for enemy action..."
+            elif self.allow_restart:
+                msg = "Press R or click New Random Fight to start another battle."
+            else:
+                msg = f"Click {self.return_button_label} to leave the battle."
             msg_surf = self._font_body.render(msg, True, _TEXT_MUTED)
             surface.blit(msg_surf, (panel_rect.x + 16, panel_rect.y + 66))
             return
@@ -994,6 +1008,9 @@ class CombatScene:
                     tavern_rect.centery - tavern_label.get_height() // 2,
                 ),
             )
+
+        if not self.allow_restart:
+            return
 
         btn_rect = self.restart_button_rect
         hovered = btn_rect.collidepoint(self._hover_pos)

@@ -1,0 +1,51 @@
+{
+  "id": "cavern_entrance",
+  "name": "Cavern Gate",
+  "legend": {"#": "wall", ".": "floor", "~": "mud", "P": "pillar", "T": "tree"},
+  "tiles": [
+    "########################",
+    "########################",
+    "#TT....TT.......########",
+    "#T.........P....########",
+    "#.....P........P########",
+    "#...............#.....##",
+    "#.........~~....#...P.##",
+    "..........~~..........##",
+    "#....~~...............##",
+    "#....~~.........#...P.##",
+    "#......PP.......########",
+    "#T.............P########",
+    "#..TT...........########",
+    "########################",
+    "########################"
+  ],
+  "elevation": [
+    "000000000000000000000000",
+    "000000000000000000000000",
+    "000000000000000000000000",
+    "000000000000000000000000",
+    "000000000000000000000000",
+    "000000000000000000000000",
+    "000000000000000000000000",
+    "000000000000000000000000",
+    "000000000000000000000000",
+    "000000000000000000000000",
+    "000000000000000000000000",
+    "000000000000000000000000",
+    "000000000000000000000000",
+    "000000000000000000000000",
+    "000000000000000000000000"
+  ],
+  "spawn": [2, 7],
+  "npcs": [
+    {"id": "gatekeeper", "name": "Raider Gatekeeper", "sprite_id": "raider", "position": [15, 6], "waypoints": [], "message": "State your business or turn back.", "event": {"event_id": "cavern_gate", "node_id": "gate_start"}, "hide_after_event": "cavern_gate"},
+    {"id": "gate_raider", "name": "Armed Raider", "sprite_id": "raider", "position": [15, 9], "waypoints": [], "message": "The raider rests a hand on a notched axe.", "event": {"event_id": "cavern_gate", "node_id": "gate_start"}, "hide_after_event": "cavern_gate"}
+  ],
+  "triggers": [
+    {"id": "portcullis_7", "position": [16, 7], "once": true, "event": {"event_id": "cavern_gate", "node_id": "gate_start"}},
+    {"id": "portcullis_8", "position": [16, 8], "once": true, "event": {"event_id": "cavern_gate", "node_id": "gate_start"}}
+  ],
+  "exits": [
+    {"id": "cavern_to_forest", "position": [0, 7], "target_map": "forest", "target_position": [31, 8]}
+  ]
+}

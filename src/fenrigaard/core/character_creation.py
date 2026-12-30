@@ -101,6 +101,8 @@ def build_player_character(
         raise ValueError(f"Unknown race id '{race_id}'.")
     if class_id not in data.classes:
         raise ValueError(f"Unknown class id '{class_id}'.")
+    if not data.classes[class_id].playable:
+        raise ValueError(f"Class '{class_id}' is not playable.")
 
     for ability in Ability:
         score = base_abilities.score(ability)

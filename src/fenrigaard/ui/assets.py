@@ -188,6 +188,8 @@ class AssetProvider:
     def __init__(self, assets_dir: Path | None = None) -> None:
         self.assets_dir = Path(assets_dir) if assets_dir is not None else Path("assets")
         self.sprites_dir = self.assets_dir / "sprites"
+        self.portraits_dir = self.assets_dir / "portraits"
+        self._portrait_cache: dict[tuple[str, tuple[int, int]], pygame.Surface] = {}
         self._sprite_cache: dict[tuple[str, tuple[int, int]], pygame.Surface] = {}
         self._font_cache: dict[int, pygame.font.Font] = {}
 
@@ -212,6 +214,39 @@ class AssetProvider:
     def clear_cache(self) -> None:
         """Clear all cached sprite surfaces."""
         self._sprite_cache.clear()
+        self._portrait_cache.clear()
+
+    def get_portrait(self, portrait_id: str, size: tuple[int, int] = (256, 256)) -> pygame.Surface:
+        """Return `assets/portraits/<portrait_id>.png` scaled to `size`, or a drawn bust."""
+        cache_key = (portrait_id, size)
+        cached = self._portrait_cache.get(cache_key)
+        if cached is not None:
+            return cached
+
+        image_path = self.portraits_dir / f"{portrait_id}.png"
+        if image_path.is_file():
+            surface = self._load_scaled(image_path, size)
+        else:
+            surface = self._build_portrait_placeholder(portrait_id, size)
+        self._portrait_cache[cache_key] = surface
+        return surface
+
+    def _build_portrait_placeholder(
+        self, portrait_id: str, size: tuple[int, int]
+    ) -> pygame.Surface:
+        """A front-facing bust silhouette with initials, colored from the id."""
+        width, height = size
+        style = _fallback_style(portrait_id)
+        surface = pygame.Surface(size)
+        surface.fill(tuple(channel // 2 for channel in style.bg))
+        shoulders = pygame.Rect(width // 8, height * 5 // 8, width * 3 // 4, height * 3 // 4)
+        pygame.draw.ellipse(surface, style.bg, shoulders)
+        head = pygame.Rect(0, 0, width * 2 // 5, height // 2)
+        head.center = (width // 2, height * 2 // 5)
+        pygame.draw.ellipse(surface, style.accent, head)
+        label = self._get_font(height // 4).render(style.initials, True, style.bg)
+        surface.blit(label, label.get_rect(center=head.center))
+        return surface
 
     def _get_font(self, pixel_size: int) -> pygame.font.Font:
         if not pygame.font.get_init():
@@ -229,7 +264,9 @@ class AssetProvider:
         image_path = self.sprites_dir / f"{sprite_id}.png"
         if not image_path.is_file():
             return None
+        return self._load_scaled(image_path, size)
 
+    def _load_scaled(self, image_path: Path, size: tuple[int, int]) -> pygame.Surface:
         loaded = pygame.image.load(str(image_path))
         if pygame.display.get_surface() is not None:
             loaded = loaded.convert_alpha()

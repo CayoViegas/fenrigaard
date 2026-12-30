@@ -3,7 +3,7 @@
 - **Identifier:** `spec-007`
 - **Title:** World Integration
 - **Mode:** `full` — Changes data schemas (maps, classes, events), replaces two scenes, and rewires the game flow.
-- **Status:** `Draft`
+- **Status:** `Complete` (explicitly approved and completed on 2026-12-30)
 
 ---
 
