@@ -318,8 +318,13 @@ def test_rejects_invalid_links(tmp_path: Path, mutate, message: str) -> None:
         load_maps(tmp_path, _events())
 
 
+def _shipped_maps():
+    data = load_game_data(DATA_DIR)
+    return load_maps(DATA_DIR, data.events, data)
+
+
 def test_tiles_keep_their_terrain_id() -> None:
-    grid = load_maps(DATA_DIR, load_game_data(DATA_DIR).events)["tavern"].grid
+    grid = _shipped_maps()["tavern"].grid
 
     assert grid.tile((0, 0)).terrain == "wood_wall"
     assert grid.tile((8, 6)).terrain == "wood_floor"
@@ -327,9 +332,9 @@ def test_tiles_keep_their_terrain_id() -> None:
 
 
 def test_shipped_maps_load_together() -> None:
-    maps = load_maps(DATA_DIR, load_game_data(DATA_DIR).events)
+    maps = _shipped_maps()
 
-    assert set(maps) == {"tavern", "forest", "cavern_entrance"}
+    assert set(maps) == {"tavern", "forest", "cavern_entrance", "practice"}
 
 
 # --- Test map fixture ---------------------------------------------------------

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import Enum
 
 from fenrigaard.core.grid import GridMap, Position
 
@@ -37,6 +38,7 @@ class NpcDef:
     hide_after_event: str | None = None
     service: str | None = None
     aggro_radius: int = 0
+    immortal: bool = False
 
 
 @dataclass(frozen=True)
@@ -66,6 +68,47 @@ class ExitDef:
     locked_message: str | None = None
 
 
+class Behavior(str, Enum):
+    """How a bystander reacts to a fight."""
+
+    HELPER = "helper"
+    COWARD = "coward"
+
+
+@dataclass(frozen=True)
+class EnemyPlacement:
+    """One enemy of a fight: exactly one of `npc_id` or `position` is set."""
+
+    enemy_id: str
+    npc_id: str | None = None
+    position: Position | None = None
+
+
+@dataclass(frozen=True)
+class ParticipantDef:
+    """A bystander reacting to a fight: exactly one of `npc_id` or `position` is set.
+
+    `id` is the NPC id, or the creature id for someone who only appears for the fight.
+    A helper joins only if `required_flag` is set.
+    """
+
+    id: str
+    creature_id: str
+    behavior: Behavior
+    npc_id: str | None = None
+    position: Position | None = None
+    required_flag: str | None = None
+
+
+@dataclass(frozen=True)
+class EncounterDef:
+    """A fixed fight on a map. `id` is the combat id that events use."""
+
+    id: str
+    enemies: tuple[EnemyPlacement, ...]
+    participants: tuple[ParticipantDef, ...] = ()
+
+
 @dataclass(frozen=True)
 class MapData:
     """A loaded map. The grid is mutable and starts without occupants."""
@@ -77,3 +120,4 @@ class MapData:
     npcs: tuple[NpcDef, ...]
     triggers: tuple[TriggerDef, ...]
     exits: tuple[ExitDef, ...] = ()
+    encounters: tuple[EncounterDef, ...] = ()

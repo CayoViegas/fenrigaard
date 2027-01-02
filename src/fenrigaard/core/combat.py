@@ -1,4 +1,7 @@
-"""Pure-Python distance-free turn-based D&D 5e combat engine."""
+"""Combat rules independent of position: initiative, action resolution, and outcomes.
+
+Turns, movement, reach, and targeting live in `core.turns`.
+"""
 
 from __future__ import annotations
 
@@ -13,7 +16,6 @@ from fenrigaard.core.models import (
     CombatOutcome,
     CombatState,
     GameData,
-    TargetSide,
 )
 from fenrigaard.core.rules import Ability, proficiency_bonus
 
@@ -79,65 +81,6 @@ def build_starter_party(data: GameData) -> list[Combatant]:
     return party
 
 
-def roll_encounter(
-    data: GameData,
-    rng: random.Random,
-    pool_id: str | None = None,
-) -> list[Combatant]:
-    """Generate a randomized enemy group from an encounter pool."""
-    if not data.encounters:
-        raise ValueError("No encounter pools available in game data.")
-
-    if pool_id is not None:
-        if pool_id not in data.encounters:
-            raise ValueError(f"Unknown encounter pool id '{pool_id}'.")
-        pool = data.encounters[pool_id]
-    else:
-        chosen_id = rng.choice(sorted(data.encounters.keys()))
-        pool = data.encounters[chosen_id]
-
-    target_count = rng.randint(pool.min_enemies, pool.max_enemies)
-    weights = [entry.weight for entry in pool.entries]
-    chosen_template_ids: list[str] = []
-
-    while len(chosen_template_ids) < target_count:
-        entry = rng.choices(pool.entries, weights=weights, k=1)[0]
-        remaining = target_count - len(chosen_template_ids)
-        spawn_count = min(remaining, rng.randint(entry.min_count, entry.max_count))
-        chosen_template_ids.extend([entry.enemy_id] * spawn_count)
-
-    totals_by_type: dict[str, int] = {}
-    for template_id in chosen_template_ids:
-        totals_by_type[template_id] = totals_by_type.get(template_id, 0) + 1
-
-    seen_by_type: dict[str, int] = {}
-    enemies: list[Combatant] = []
-    for index, template_id in enumerate(chosen_template_ids, start=1):
-        template = data.enemies[template_id]
-        seen_by_type[template_id] = seen_by_type.get(template_id, 0) + 1
-        if totals_by_type[template_id] > 1:
-            display_name = f"{template.name} {seen_by_type[template_id]}"
-        else:
-            display_name = template.name
-
-        enemies.append(
-            Combatant(
-                id=f"enemy_{index}",
-                name=display_name,
-                team="enemy",
-                sprite_id=template.sprite_id,
-                max_hp=template.max_hp,
-                hp=template.max_hp,
-                ac=template.ac,
-                abilities=template.abilities,
-                action_ids=template.action_ids,
-                attack_bonus=template.attack_bonus,
-                template_id=template.id,
-            )
-        )
-    return enemies
-
-
 def start_combat(
     party: list[Combatant],
     enemies: list[Combatant],
@@ -191,7 +134,7 @@ def start_combat(
         log=log,
         surrender_enemy_id=surrender_enemy_id,
     )
-    _update_outcome(state, state.log)
+    update_outcome(state, state.log)
     if state.outcome is CombatOutcome.ONGOING and not get_active_combatant(state).is_alive:
         _advance_turn(state)
     return state
@@ -202,21 +145,8 @@ def get_active_combatant(state: CombatState) -> Combatant:
     return state.combatants[state.turn_order[state.current_turn_index]]
 
 
-def get_valid_targets(state: CombatState, actor: Combatant, action: Action) -> list[Combatant]:
-    """Return all living valid targets for `actor` using `action`."""
-    if not actor.is_alive:
-        return []
-
-    if action.target_side is TargetSide.SELF:
-        return [actor]
-
-    ordered = [state.combatants[cid] for cid in state.turn_order]
-    if action.target_side is TargetSide.ALLY:
-        return [c for c in ordered if c.is_alive and c.team == actor.team]
-    return [c for c in ordered if c.is_alive and c.team != actor.team]
-
-
-def _update_outcome(state: CombatState, events: list[CombatEvent]) -> None:
+def update_outcome(state: CombatState, events: list[CombatEvent]) -> None:
+    """End the fight on a surrender, a fallen party, or no enemy left standing."""
     if state.surrendered_enemy_id is not None:
         state.outcome = CombatOutcome.VICTORY
         events.append(
@@ -317,34 +247,23 @@ def _advance_turn(state: CombatState) -> None:
             return
 
 
-def perform_action(
+def resolve_action(
     state: CombatState,
-    action_id: str,
-    target_id: str,
-    data: GameData,
+    actor: Combatant,
+    target: Combatant,
+    action: Action,
     rng: random.Random,
+    *,
+    attack_modifier: int = 0,
+    ac_modifier: int = 0,
+    notes: tuple[str, ...] = (),
 ) -> list[CombatEvent]:
-    """Resolve the active combatant's action against `target_id` and advance the turn."""
-    if state.outcome is not CombatOutcome.ONGOING:
-        raise ValueError(f"Cannot perform action: combat already ended with {state.outcome.value}.")
+    """Roll and apply one already validated action, without touching turns or the log.
 
-    actor = get_active_combatant(state)
-    if not actor.is_alive:
-        raise ValueError(f"Active combatant '{actor.id}' is not alive.")
-    if action_id not in data.actions:
-        raise ValueError(f"Unknown action id '{action_id}'.")
-    if action_id not in actor.action_ids:
-        raise ValueError(f"Combatant '{actor.id}' does not have action '{action_id}'.")
-
-    action = data.actions[action_id]
-    valid_targets = get_valid_targets(state, actor, action)
-    target = next((c for c in valid_targets if c.id == target_id), None)
-    if target is None:
-        raise ValueError(
-            f"Target '{target_id}' is not a valid target for '{actor.id}' using '{action_id}'."
-        )
-
+    The modifiers adjust a rolled attack (positional rules); `notes` explains them.
+    """
     new_events: list[CombatEvent] = []
+    suffix = f" ({', '.join(notes)})" if notes else ""
 
     if action.action_type is ActionType.ATTACK:
         assert action.damage_dice is not None
@@ -377,12 +296,13 @@ def perform_action(
                 state, actor, target, action, damage_roll.total, new_events
             )
         else:
-            atk_bonus = _compute_attack_bonus(actor, action)
+            atk_bonus = _compute_attack_bonus(actor, action) + attack_modifier
             atk_expr = _combine_dice_with_bonus("1d20", atk_bonus)
             attack_roll = roll(atk_expr, rng=rng)
+            target_ac = target.effective_ac + ac_modifier
             is_crit = attack_roll.is_critical_hit
             hits = is_crit or (
-                not attack_roll.is_critical_miss and attack_roll.total >= target.effective_ac
+                not attack_roll.is_critical_miss and attack_roll.total >= target_ac
             )
 
             if hits:
@@ -395,13 +315,14 @@ def perform_action(
                         message=(
                             f"{crit_label}{actor.name} uses {action.name} on {target.name}: "
                             f"d20({attack_roll.kept_rolls[0]}){_format_signed(atk_bonus)}="
-                            f"{attack_roll.total} vs AC {target.effective_ac} -> "
+                            f"{attack_roll.total} vs AC {target_ac}{suffix} -> "
                             f"{damage_roll.total} damage."
                         ),
                         actor_id=actor.id,
                         target_id=target.id,
                         action_id=action.id,
                         attack_roll=attack_roll,
+                        target_ac=target_ac,
                         damage_roll=damage_roll,
                         amount=damage_roll.total,
                     )
@@ -418,12 +339,13 @@ def perform_action(
                         message=(
                             f"{fumble_label}{actor.name} misses {target.name} with {action.name}: "
                             f"d20({attack_roll.kept_rolls[0]}){_format_signed(atk_bonus)}="
-                            f"{attack_roll.total} vs AC {target.effective_ac}."
+                            f"{attack_roll.total} vs AC {target_ac}{suffix}."
                         ),
                         actor_id=actor.id,
                         target_id=target.id,
                         action_id=action.id,
                         attack_roll=attack_roll,
+                        target_ac=target_ac,
                         amount=0,
                     )
                 )
@@ -469,37 +391,4 @@ def perform_action(
             )
         )
 
-    _update_outcome(state, new_events)
-    if state.outcome is CombatOutcome.ONGOING:
-        _advance_turn(state)
-
-    state.log.extend(new_events)
     return new_events
-
-
-def choose_enemy_action(
-    state: CombatState,
-    data: GameData,
-    rng: random.Random,
-) -> tuple[str, str]:
-    """Select a valid `(action_id, target_id)` deterministically for the active enemy."""
-    if state.outcome is not CombatOutcome.ONGOING:
-        raise ValueError("Cannot choose enemy action when combat is not ongoing.")
-
-    actor = get_active_combatant(state)
-    if not actor.is_alive:
-        raise ValueError(f"Active combatant '{actor.id}' is not alive.")
-
-    candidates: list[tuple[str, list[Combatant]]] = []
-    for action_id in actor.action_ids:
-        action = data.actions[action_id]
-        targets = get_valid_targets(state, actor, action)
-        if targets:
-            candidates.append((action_id, targets))
-
-    if not candidates:
-        raise ValueError(f"No valid actions or targets available for '{actor.id}'.")
-
-    action_id, targets = rng.choice(candidates)
-    target = rng.choice(targets)
-    return action_id, target.id

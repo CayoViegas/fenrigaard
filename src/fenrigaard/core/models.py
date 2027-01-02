@@ -25,6 +25,13 @@ class TargetSide(str, Enum):
     SELF = "self"
 
 
+class ActionCost(str, Enum):
+    """Which part of a turn an action spends."""
+
+    ACTION = "action"
+    BONUS = "bonus"
+
+
 class CombatOutcome(str, Enum):
     """Overall state of a combat encounter."""
 
@@ -59,6 +66,9 @@ class Action:
     auto_hit: bool = False
     ac_bonus: int = 0
     description: str = ""
+    range: int = 1
+    """Reach in tiles; 0 for actions that only target their user."""
+    cost: ActionCost = ActionCost.ACTION
 
 
 @dataclass(frozen=True)
@@ -94,24 +104,11 @@ class EnemyTemplate:
 
 
 @dataclass(frozen=True)
-class EncounterEntry:
-    """Weighted enemy spawn entry within an encounter pool."""
-
-    enemy_id: str
-    min_count: int
-    max_count: int
-    weight: int = 1
-
-
-@dataclass(frozen=True)
-class EncounterPool:
-    """Encounter table used to generate randomized enemy groups."""
+class EncounterInfo:
+    """Name and surrender rule of a fight; who takes part is declared by the maps."""
 
     id: str
     name: str
-    min_enemies: int
-    max_enemies: int
-    entries: tuple[EncounterEntry, ...]
     description: str = ""
     surrender_enemy_id: str | None = None
 
@@ -161,6 +158,10 @@ class CombatEvent:
     damage_roll: RollResult | None = None
     heal_roll: RollResult | None = None
     amount: int = 0
+    position: tuple[int, int] | None = None
+    """For combat on the map: the tile being left when a move provokes this event."""
+    target_ac: int | None = None
+    """The armor class an attack roll was made against, modifiers included."""
 
 
 @dataclass
@@ -275,7 +276,9 @@ class GameData:
     classes: dict[str, CharacterClass]
     actions: dict[str, Action]
     enemies: dict[str, EnemyTemplate]
-    encounters: dict[str, EncounterPool]
+    encounters: dict[str, EncounterInfo]
     companions: dict[str, CompanionTemplate] = field(default_factory=dict)
     events: dict[str, NarrativeEvent] = field(default_factory=dict)
     journey_order: tuple[str, ...] = ()
+    allies: dict[str, EnemyTemplate] = field(default_factory=dict)
+    """Stat blocks of non-party creatures that can take part in a fight."""

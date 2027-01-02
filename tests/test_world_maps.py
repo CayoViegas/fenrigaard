@@ -22,7 +22,8 @@ _ARRIVAL_CLEARANCE = 3
 
 def _maps() -> dict[str, MapData]:
     """A fresh load, so tests may block tiles."""
-    return load_maps(DATA_DIR, load_game_data(DATA_DIR).events)
+    data = load_game_data(DATA_DIR)
+    return load_maps(DATA_DIR, data.events, data)
 
 
 def _entries(maps: dict[str, MapData], map_id: str) -> list[Position]:

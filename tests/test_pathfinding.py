@@ -5,7 +5,7 @@ from itertools import product
 import pytest
 
 from fenrigaard.core.grid import GridMap, Position, Tile
-from fenrigaard.core.pathfinding import chebyshev, find_path, step_cost
+from fenrigaard.core.pathfinding import chebyshev, find_path, reachable_tiles, step_cost
 
 
 def make_grid(*rows: str, elevation: tuple[str, ...] = ()) -> GridMap:
@@ -192,3 +192,76 @@ def test_path_is_deterministic():
     paths = {tuple(find_path(grid, (0, 1), (4, 1))) for _ in range(5)}
 
     assert len(paths) == 1
+
+
+def allies_only(occupant: str) -> bool:
+    return occupant.startswith("ally")
+
+
+def test_reachable_tiles_stay_within_the_budget_and_exclude_the_start():
+    moves = reachable_tiles(make_grid("......"), (0, 0), 3, allies_only)
+
+    assert set(moves) == {(1, 0), (2, 0), (3, 0)}
+    assert moves[(3, 0)].cost == 3
+    assert moves[(3, 0)].path == ((1, 0), (2, 0), (3, 0))
+
+
+@pytest.mark.parametrize("budget", [0, -1])
+def test_nothing_is_reachable_without_movement(budget):
+    assert reachable_tiles(make_grid("..."), (1, 0), budget, allies_only) == {}
+
+
+def test_reachable_tiles_count_diagonals_as_one():
+    moves = reachable_tiles(make_grid("...", "...", "..."), (0, 0), 2, allies_only)
+
+    assert len(moves) == 8
+    assert moves[(2, 2)].cost == 2
+
+
+def test_reachable_tiles_charge_difficult_terrain_and_climbing():
+    grid = make_grid(".~.", elevation=("001",))
+
+    moves = reachable_tiles(grid, (0, 0), 4, allies_only)
+
+    assert [moves[(1, 0)].cost, moves[(2, 0)].cost] == [2, 4]
+    assert (2, 0) not in reachable_tiles(grid, (0, 0), 3, allies_only)
+
+
+def test_reachable_tiles_use_the_cheapest_route_and_prefer_straight_steps():
+    around_mud = reachable_tiles(make_grid(".~~~.", "....."), (0, 0), 6, allies_only)[(4, 0)]
+    straight = reachable_tiles(make_grid(*["....."] * 3), (0, 1), 6, allies_only)[(4, 1)]
+
+    assert around_mud.cost == 4
+    assert straight.path == ((1, 1), (2, 1), (3, 1), (4, 1))
+
+
+def test_reachable_tiles_do_not_cut_wall_corners():
+    moves = reachable_tiles(make_grid(".#", ".."), (0, 0), 2, allies_only)
+
+    assert moves[(1, 1)].path == ((0, 1), (1, 1))
+
+
+def test_movement_passes_through_allies_but_cannot_end_on_them():
+    grid = make_grid("....")
+    grid.place("ally_cleric", (1, 0))
+
+    moves = reachable_tiles(grid, (0, 0), 3, allies_only)
+
+    assert set(moves) == {(2, 0), (3, 0)}
+    assert moves[(2, 0)].path == ((1, 0), (2, 0))
+
+
+def test_movement_cannot_cross_hostiles():
+    grid = make_grid("....")
+    grid.place("goblin", (1, 0))
+
+    assert reachable_tiles(grid, (0, 0), 3, allies_only) == {}
+
+
+def test_reachable_tiles_leave_the_grid_untouched():
+    grid = make_grid("...")
+    grid.place("hero", (0, 0))
+
+    reachable_tiles(grid, (0, 0), 2, allies_only)
+
+    assert [grid.tile((x, 0)).occupant for x in range(3)] == ["hero", None, None]

@@ -1,7 +1,7 @@
 """The continuous world: the walkable map plus everything that opens over it.
 
 Rules live in `core`; this scene routes what the map asks for to the dialogue
-overlay, the services, travel, and the menus. Combat is handed to the owner.
+overlay, the services, travel, the menus, and fights on the map.
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ from collections.abc import Callable
 
 import pygame
 
+from fenrigaard.core.battle import MapBattle, finish_map_battle, start_map_battle
 from fenrigaard.core.events import EventSession
 from fenrigaard.core.exploration import (
     EventRequest,
@@ -19,11 +20,12 @@ from fenrigaard.core.exploration import (
     MessageRequest,
     ServiceRequest,
 )
-from fenrigaard.core.models import CombatState, GameData
+from fenrigaard.core.models import CombatOutcome, GameData
 from fenrigaard.core.party import CampaignState
 from fenrigaard.core.world import WorldState
 from fenrigaard.ui.assets import AssetProvider
 from fenrigaard.ui.character_sprites import CharacterSprites
+from fenrigaard.ui.combat_hud import CombatHud
 from fenrigaard.ui.dialogue_overlay import DialogueOverlay
 from fenrigaard.ui.exploration_scene import ExplorationScene
 from fenrigaard.ui.menus import JourneySummary, PauseMenu
@@ -32,6 +34,7 @@ from fenrigaard.ui.scene_art import SceneArtProvider
 
 _RESTED_TEXT = "Your party takes a long rest and is fully restored."
 _DRILL_HINT = "(Continue to begin the drill, Esc to decline.)"
+_DRILL_MAP_ID = "practice"  # Its first encounter is the drill.
 
 
 class WorldScene:
@@ -48,21 +51,21 @@ class WorldScene:
         sprites: CharacterSprites,
         scene_art: SceneArtProvider,
         *,
-        on_combat: Callable[[str | None], None],
+        on_game_over: Callable[[], None],
         on_new_hero: Callable[[], None],
         on_quit: Callable[[], None],
         rng: random.Random | None = None,
         screen_size: tuple[int, int] = (1280, 720),
     ) -> None:
-        """`on_combat` gets an encounter pool id, or None for the training skirmish."""
         self.campaign = campaign
         self.world = world
         self.data = data
         self.assets = assets
         self.sprites = sprites
-        self.on_combat = on_combat
+        self.on_game_over = on_game_over
         self.on_new_hero = on_new_hero
         self.on_quit = on_quit
+        self.rng = rng if rng is not None else random.Random()
         self.screen_size = screen_size
 
         self.overlay = DialogueOverlay(
@@ -70,9 +73,9 @@ class WorldScene:
             data,
             assets,
             scene_art,
-            on_combat=on_combat,
+            on_combat=self.start_fight,
             on_complete=self._on_event_complete,
-            rng=rng,
+            rng=self.rng,
             screen_size=screen_size,
         )
         self.sheet = PartySheet(campaign, data, assets)
@@ -80,6 +83,8 @@ class WorldScene:
         self.pause_menu: PauseMenu | None = None
         self.summary: JourneySummary | None = None
         self._drill_offered = False
+        self.hud: CombatHud | None = None
+        """Set while a fight is being played on the map."""
         self.view = self._build_view()
 
     # -- input ------------------------------------------------------------
@@ -89,6 +94,8 @@ class WorldScene:
         if self.summary is not None:
             if self.summary.handle_event(event):
                 self._restart_journey()
+        elif self.hud is not None:
+            self._handle_fight(event, key)
         elif self.overlay.is_open:
             self._handle_dialogue(event, key)
         elif self.pause_menu is not None:
@@ -112,7 +119,17 @@ class WorldScene:
         self.overlay.handle_event(event)
         if self._drill_offered and not self.overlay.is_open:
             self._drill_offered = False
-            self.on_combat(None)
+            self._start_drill()
+
+    def _handle_fight(self, event: pygame.event.Event, key: int | None) -> None:
+        assert self.hud is not None
+        if self.pause_menu is not None:
+            self._handle_pause(event)
+        elif key == pygame.K_ESCAPE and not self.hud.wants_escape:
+            self.hud.release_keys()
+            self.pause_menu = PauseMenu(self.screen_size)
+        else:
+            self.hud.handle_event(event)
 
     def _handle_pause(self, event: pygame.event.Event) -> None:
         assert self.pause_menu is not None
@@ -130,17 +147,65 @@ class WorldScene:
     def update(self, dt: float) -> None:
         if self.summary is not None or self.pause_menu is not None or self.sheet_open:
             return
-        if self.overlay.is_open:
+        if self.hud is not None:
+            self.hud.update(dt)
+        elif self.overlay.is_open:
             self.overlay.update(dt)
         else:
             self.view.update(dt)
 
-    def after_combat(self, combat_state: CombatState) -> None:
-        """Carry a won fight back to the map and to the event that started it, if any."""
-        self.campaign.apply_combat_results(combat_state)
-        if self.overlay.is_waiting_combat:
-            self.overlay.resume_after_combat(combat_state)
-        self.set_caption()
+    # -- fights -----------------------------------------------------------
+
+    def start_fight(self, encounter_id: str, *, drill: bool = False) -> None:
+        """Play the current map's encounter around the leader."""
+        self.view.stop()
+        map_battle = start_map_battle(
+            self.world.current,
+            self.world.current_map,
+            encounter_id,
+            self.campaign,
+            self.data,
+            self.rng,
+        )
+        self.hud = CombatHud(
+            self.view,
+            map_battle,
+            self.world.current_map,
+            self.data,
+            on_finished=lambda outcome: self._finish_fight(map_battle, drill=drill),
+            rng=self.rng,
+            screen_size=self.screen_size,
+        )
+
+    def _start_drill(self) -> None:
+        self.world.teleport(_DRILL_MAP_ID)
+        self.view = self._build_view()
+        self.start_fight(self.world.current_map.encounters[0].id, drill=True)
+
+    def _finish_fight(self, map_battle: MapBattle, *, drill: bool) -> None:
+        """Hand the map back and go on: Game Over, home from the drill, or the event."""
+        # First of all, so the event never resolves over a grid holding combatants.
+        finish_map_battle(map_battle, self.campaign)
+        self.hud = None
+        combat = map_battle.battle.combat
+        if combat.outcome is CombatOutcome.DEFEAT:
+            self.on_game_over()
+        elif drill:
+            self.world.return_from_teleport()
+            self.view = self._build_view()
+        else:
+            # Beaten foes leave with their event; do not show them standing until then.
+            leaving = {n.id for n in self.world.current_map.npcs if n.hide_after_event}
+            self.view.hide_npcs(
+                npc_id
+                for cid, npc_id in map_battle.npc_ids.items()
+                if npc_id in leaving
+                and combat.combatants[cid].team == "enemy"
+                and not combat.combatants[cid].is_alive
+            )
+            self.view.resync()
+            if self.overlay.is_waiting_combat:
+                self.overlay.resume_after_combat(combat)
 
     def set_caption(self) -> None:
         pygame.display.set_caption(f"Fenrigaard — {self.world.current_map.name}")
@@ -199,8 +264,11 @@ class WorldScene:
 
     def render(self, surface: pygame.Surface) -> None:
         # During an event the dialogue shows HP itself, held back until the die settles.
-        self.view.render(surface, show_party=self.overlay.event_id is None)
-        self.overlay.render(surface)
+        if self.hud is not None:
+            self.hud.render(surface)
+        else:
+            self.view.render(surface, show_party=self.overlay.event_id is None)
+            self.overlay.render(surface)
         if self.sheet_open:
             self.sheet.render(surface)
         if self.pause_menu is not None:

@@ -9,11 +9,11 @@ from typing import Any
 from fenrigaard.core.dice import parse_dice
 from fenrigaard.core.models import (
     Action,
+    ActionCost,
     ActionType,
     CharacterClass,
     CompanionTemplate,
-    EncounterEntry,
-    EncounterPool,
+    EncounterInfo,
     EnemyTemplate,
     EventCheck,
     EventChoice,
@@ -162,6 +162,14 @@ def _load_actions(data_dir: Path) -> dict[str, Action]:
         except ValueError as exc:
             raise ValueError(f"Invalid target_side '{raw_side}' in {act_ctx}.") from exc
 
+        raw_cost = _require_str(item, "cost", act_ctx)
+        try:
+            cost = ActionCost(raw_cost)
+        except ValueError as exc:
+            raise ValueError(f"Invalid cost '{raw_cost}' in {act_ctx}.") from exc
+        min_range = 0 if target_side is TargetSide.SELF else 1
+        reach = _require_int(item, "range", act_ctx, min_value=min_range)
+
         ability: Ability | None = None
         if item.get("ability") is not None:
             ability = _parse_ability(item["ability"], act_ctx)
@@ -214,6 +222,8 @@ def _load_actions(data_dir: Path) -> dict[str, Action]:
             auto_hit=auto_hit,
             ac_bonus=ac_bonus,
             description=str(item.get("description", "")),
+            range=reach,
+            cost=cost,
         )
     return actions
 
@@ -270,15 +280,18 @@ def _load_classes(data_dir: Path, actions: dict[str, Action]) -> dict[str, Chara
     return classes
 
 
-def _load_enemies(data_dir: Path, actions: dict[str, Action]) -> dict[str, EnemyTemplate]:
+def _load_creatures(
+    data_dir: Path, actions: dict[str, Action], filename: str, kind: str
+) -> dict[str, EnemyTemplate]:
+    """Load stat blocks from `filename`; enemies and allies share one schema."""
     enemies: dict[str, EnemyTemplate] = {}
-    for idx, item in enumerate(_read_json_list(data_dir, "enemies.json")):
-        ctx = f"enemies.json[{idx}]"
+    for idx, item in enumerate(_read_json_list(data_dir, filename)):
+        ctx = f"{filename}[{idx}]"
         enemy_id = _require_str(item, "id", ctx)
         if enemy_id in enemies:
-            raise ValueError(f"Duplicate enemy id '{enemy_id}' in enemies.json.")
+            raise ValueError(f"Duplicate {kind} id '{enemy_id}' in {filename}.")
 
-        en_ctx = f"enemy '{enemy_id}'"
+        en_ctx = f"{kind} '{enemy_id}'"
         name = _require_str(item, "name", en_ctx)
         sprite_id = _require_str(item, "sprite_id", en_ctx)
         max_hp = _require_int(item, "max_hp", en_ctx, min_value=1)
@@ -317,69 +330,32 @@ def _load_enemies(data_dir: Path, actions: dict[str, Action]) -> dict[str, Enemy
     return enemies
 
 
-def _load_encounters(data_dir: Path, enemies: dict[str, EnemyTemplate]) -> dict[str, EncounterPool]:
-    encounters: dict[str, EncounterPool] = {}
+def _load_encounters(data_dir: Path, enemies: dict[str, EnemyTemplate]) -> dict[str, EncounterInfo]:
+    encounters: dict[str, EncounterInfo] = {}
     for idx, item in enumerate(_read_json_list(data_dir, "encounters.json")):
         ctx = f"encounters.json[{idx}]"
-        pool_id = _require_str(item, "id", ctx)
-        if pool_id in encounters:
-            raise ValueError(f"Duplicate encounter id '{pool_id}' in encounters.json.")
+        encounter_id = _require_str(item, "id", ctx)
+        if encounter_id in encounters:
+            raise ValueError(f"Duplicate encounter id '{encounter_id}' in encounters.json.")
 
-        pool_ctx = f"encounter '{pool_id}'"
-        name = _require_str(item, "name", pool_ctx)
-        min_enemies = _require_int(item, "min_enemies", pool_ctx, min_value=1)
-        max_enemies = _require_int(item, "max_enemies", pool_ctx, min_value=1)
-        if min_enemies > max_enemies:
-            raise ValueError(
-                f"Encounter '{pool_id}' has min_enemies ({min_enemies}) > max_enemies ({max_enemies})."
-            )
-
-        raw_entries = item.get("entries")
-        if not isinstance(raw_entries, list) or not raw_entries:
-            raise ValueError(f"Field 'entries' in {pool_ctx} must be a non-empty list.")
-
-        entries: list[EncounterEntry] = []
-        for e_idx, raw_entry in enumerate(raw_entries):
-            if not isinstance(raw_entry, dict):
-                raise ValueError(f"Entry #{e_idx} in {pool_ctx} must be a JSON object.")
-            e_ctx = f"{pool_ctx}.entries[{e_idx}]"
-            enemy_id = _require_str(raw_entry, "enemy_id", e_ctx)
-            if enemy_id not in enemies:
-                raise ValueError(f"Unknown enemy id '{enemy_id}' referenced by {e_ctx}.")
-            min_count = _require_int(raw_entry, "min_count", e_ctx, min_value=1)
-            max_count = _require_int(raw_entry, "max_count", e_ctx, min_value=1)
-            if min_count > max_count:
-                raise ValueError(
-                    f"Entry {e_ctx} has min_count ({min_count}) > max_count ({max_count})."
-                )
-            weight = _require_int(raw_entry, "weight", e_ctx, min_value=1)
-            entries.append(
-                EncounterEntry(
-                    enemy_id=enemy_id,
-                    min_count=min_count,
-                    max_count=max_count,
-                    weight=weight,
-                )
-            )
+        encounter_ctx = f"encounter '{encounter_id}'"
+        name = _require_str(item, "name", encounter_ctx)
 
         surrender_enemy_id = item.get("surrender_enemy_id")
         if surrender_enemy_id is not None:
             if not isinstance(surrender_enemy_id, str) or not surrender_enemy_id.strip():
                 raise ValueError(
-                    f"Field 'surrender_enemy_id' in {pool_ctx} must be a non-empty string or null."
+                    f"Field 'surrender_enemy_id' in {encounter_ctx} must be a non-empty string or null."
                 )
             surrender_enemy_id = surrender_enemy_id.strip()
             if surrender_enemy_id not in enemies:
                 raise ValueError(
-                    f"Unknown surrender_enemy_id '{surrender_enemy_id}' referenced by {pool_ctx}."
+                    f"Unknown surrender_enemy_id '{surrender_enemy_id}' referenced by {encounter_ctx}."
                 )
 
-        encounters[pool_id] = EncounterPool(
-            id=pool_id,
+        encounters[encounter_id] = EncounterInfo(
+            id=encounter_id,
             name=name,
-            min_enemies=min_enemies,
-            max_enemies=max_enemies,
-            entries=tuple(entries),
             description=str(item.get("description", "")),
             surrender_enemy_id=surrender_enemy_id,
         )
@@ -532,7 +508,7 @@ def _load_events(
     data_dir: Path,
     races: dict[str, Race],
     classes: dict[str, CharacterClass],
-    encounters: dict[str, EncounterPool],
+    encounters: dict[str, EncounterInfo],
 ) -> tuple[dict[str, NarrativeEvent], tuple[str, ...]]:
     path = data_dir / "events.json"
     if not path.is_file():
@@ -754,7 +730,8 @@ def load_game_data(data_dir: Path) -> GameData:
     races = _load_races(base_dir)
     actions = _load_actions(base_dir)
     classes = _load_classes(base_dir, actions)
-    enemies = _load_enemies(base_dir, actions)
+    enemies = _load_creatures(base_dir, actions, "enemies.json", "enemy")
+    allies = _load_creatures(base_dir, actions, "allies.json", "ally")
     encounters = _load_encounters(base_dir, enemies)
     companions = _load_companions(base_dir, races, classes)
     events, journey_order = _load_events(base_dir, races, classes, encounters)
@@ -764,6 +741,7 @@ def load_game_data(data_dir: Path) -> GameData:
         classes=classes,
         actions=actions,
         enemies=enemies,
+        allies=allies,
         encounters=encounters,
         companions=companions,
         events=events,

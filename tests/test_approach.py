@@ -81,7 +81,8 @@ def test_a_foe_behind_a_long_wall_does_not_notice():
     ],
 )
 def test_shipped_foes_approach_before_the_chokepoint(map_id, start, goal, event_id):
-    maps = load_maps(DATA_DIR, load_game_data(DATA_DIR).events)
+    game_data = load_game_data(DATA_DIR)
+    maps = load_maps(DATA_DIR, game_data.events, game_data)
     state = ExplorationState(maps[map_id])
     assert state.leader_position == start
 

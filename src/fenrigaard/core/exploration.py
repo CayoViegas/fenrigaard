@@ -93,14 +93,21 @@ class ExplorationState:
     """The live state of one map.
 
     Takes ownership of `map_data.grid`, which must not have occupants yet.
-    `resolved_events` is kept by reference; call `remove_hidden_npcs` after adding to it.
+    `resolved_events` and `fallen_npcs` (the dead) are kept by reference; call
+    `remove_hidden_npcs` after adding to them.
     """
 
-    def __init__(self, map_data: MapData, resolved_events: set[str] | None = None) -> None:
+    def __init__(
+        self,
+        map_data: MapData,
+        resolved_events: set[str] | None = None,
+        fallen_npcs: set[str] | None = None,
+    ) -> None:
         self.grid: GridMap = map_data.grid
         self.tick = 0
         self.fired_triggers: set[str] = set()
         self.resolved_events: set[str] = set() if resolved_events is None else resolved_events
+        self.fallen_npcs: set[str] = set() if fallen_npcs is None else fallen_npcs
         self.leader_position = map_data.spawn
         self._triggers = map_data.triggers
         self._exits = map_data.exits
@@ -116,9 +123,11 @@ class ExplorationState:
         self.remove_hidden_npcs()
 
     def remove_hidden_npcs(self) -> None:
-        """Take NPCs whose `hide_after_event` is resolved off the map, freeing their tiles."""
+        """Take the dead, and NPCs whose `hide_after_event` is resolved, off the map."""
         hidden = [
-            npc.id for npc in self._npcs.values() if npc.hide_after_event in self.resolved_events
+            npc.id
+            for npc in self._npcs.values()
+            if npc.id in self.fallen_npcs or npc.hide_after_event in self.resolved_events
         ]
         for npc_id in hidden:
             self.grid.remove(self._npc_positions.pop(npc_id))
@@ -131,10 +140,25 @@ class ExplorationState:
 
     def enter(self, position: Position) -> None:
         """Put the leader back on the map, at `position` or the closest free tile to it."""
-        self.leader_position = self._free_tile_near(position)
+        self.leader_position = self.free_tile_near(position)
         self.grid.place(_LEADER_OCCUPANT, self.leader_position)
 
-    def _free_tile_near(self, position: Position) -> Position:
+    def lift_npc(self, npc_id: str) -> Position:
+        """Free an NPC's tile while it takes part in a fight; returns where it stood."""
+        position = self._npc_positions[npc_id]
+        self.grid.remove(position)
+        return position
+
+    def put_npc(self, npc_id: str, position: Position) -> None:
+        """Put a lifted NPC back, on `position` or the closest free tile to it."""
+        tile = self.free_tile_near(position)
+        if tile != position:  # Its patrol route no longer starts where it stands.
+            self._patrols[npc_id] = _Patrol(approach=[], loop=[])
+        self.grid.place(_NPC_PREFIX + npc_id, tile)
+        self._npc_positions[npc_id] = tile
+
+    def free_tile_near(self, position: Position) -> Position:
+        """The free tile closest to `position` by walking, which may be itself."""
         frontier, seen = [position], {position}
         for x, y in frontier:  # Breadth-first: the list grows while it is walked.
             if self.grid.tile((x, y)).occupant is None:

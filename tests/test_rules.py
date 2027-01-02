@@ -17,8 +17,7 @@ from fenrigaard.core.models import (
     CombatEvent,
     CombatOutcome,
     CombatState,
-    EncounterEntry,
-    EncounterPool,
+    EncounterInfo,
     EnemyTemplate,
     GameData,
     Race,
@@ -200,13 +199,7 @@ class TestCoreModels:
             action_ids=("longsword",),
             cr=0.25,
         )
-        pool = EncounterPool(
-            id="starter",
-            name="Starter Ambush",
-            min_enemies=1,
-            max_enemies=3,
-            entries=(EncounterEntry(enemy_id="goblin", min_count=1, max_count=2, weight=1),),
-        )
+        encounter = EncounterInfo(id="starter", name="Starter Ambush")
         combatant = Combatant(
             id="hero_1",
             name="Aldric",
@@ -230,7 +223,7 @@ class TestCoreModels:
             classes={char_class.id: char_class},
             actions={action.id: action},
             enemies={enemy_tpl.id: enemy_tpl},
-            encounters={pool.id: pool},
+            encounters={encounter.id: encounter},
         )
 
         assert combatant.is_alive is True

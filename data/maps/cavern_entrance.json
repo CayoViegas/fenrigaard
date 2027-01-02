@@ -47,5 +47,15 @@
   ],
   "exits": [
     {"id": "cavern_to_forest", "position": [0, 7], "target_map": "forest", "target_position": [31, 8]}
+  ],
+  "encounters": [
+    {
+      "id": "raider_warband",
+      "enemies": [
+        {"enemy_id": "orc", "npc": "gatekeeper"},
+        {"enemy_id": "bandit", "npc": "gate_raider"},
+        {"enemy_id": "bandit", "position": [17, 8]}
+      ]
+    }
   ]
 }

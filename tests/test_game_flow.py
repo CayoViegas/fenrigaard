@@ -12,12 +12,14 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 import pygame
 import pytest
 
+from fenrigaard.core import turns
 from fenrigaard.core.combat import build_starter_party
 from fenrigaard.core.grid import Position
 from fenrigaard.core.models import CombatOutcome
+from fenrigaard.core.pathfinding import chebyshev
 from fenrigaard.ui.app import GameApp
 from fenrigaard.ui.char_creation_scene import CharCreationScene
-from fenrigaard.ui.combat_scene import CombatScene
+from fenrigaard.ui.combat_hud import CombatHud
 from fenrigaard.ui.game_over_scene import GameOverScene
 from fenrigaard.ui.world_scene import WorldScene
 
@@ -103,45 +105,78 @@ class Game:
         self.click(self.scene.overlay.choice_rects[choice_id].center)
         self.read_on()
 
-    def fight_to_surrender(self) -> None:
-        """Leave one wounded goblin standing, then attack with the keyboard until it yields."""
-        combat = self.app.active_scene
-        assert isinstance(combat, CombatScene)
+    @property
+    def hud(self) -> CombatHud:
+        assert self.scene.hud is not None
+        return self.scene.hud
 
-        def play_until_player_turn() -> None:
-            for _ in range(200):
-                if combat.dice_showcase.is_active:
-                    self.key(pygame.K_SPACE)
-                elif combat.is_player_turn:
-                    return
-                else:
-                    self.run(0.2)
-            raise AssertionError("no player turn")
+    def await_turn(self) -> None:
+        """Run the fight until a hero may act or it is over, confirming every die."""
+        hud = self.hud
+        for _ in range(600):
+            self.run(0.1)
+            if hud.showcase.is_active:
+                self.key(pygame.K_SPACE)
+            elif hud.can_command or (
+                not hud.is_busy and hud.battle.combat.outcome is not CombatOutcome.ONGOING
+            ):
+                self.run(0.5)  # The camera and the end turn lock settle.
+                return
+        raise AssertionError("no player turn")
 
-        # Only on a player turn, so the active combatant is never one of the removed.
-        play_until_player_turn()
-        enemies = [c for c in combat.state.combatants.values() if c.team == "enemy"]
-        goblin = next(c for c in enemies if c.template_id == "goblin")
-        for enemy in enemies:
-            enemy.hp = 1 if enemy is goblin else 0
-        for _ in range(40):
-            if combat.state.outcome is not CombatOutcome.ONGOING:
+    def play_one_order(self, goal: str) -> None:
+        """Attack `goal` if possible, otherwise walk toward it, otherwise end the turn."""
+        hud, battle = self.hud, self.hud.battle
+        for index, choice in enumerate(hud.choices):
+            data = self.app.game_data.actions.get(choice)
+            if data is None or data.damage_dice is None:
+                continue
+            if turns.action_error(battle, choice) or turns.target_error(battle, choice, goal):
+                continue
+            self.key(pygame.K_1 + index)
+            self.click(hud.tile_screen_position(battle.positions[goal]))
+            return
+        here, there = battle.positions[hud.shown_id], battle.positions[goal]
+        closer = [p for p in turns.reachable(battle) if chebyshev(p, there) < chebyshev(here, there)]
+        for tile in sorted(closer, key=lambda p: (chebyshev(p, there), p))[:8]:
+            self.click(hud.tile_screen_position(tile))
+            if battle.positions[hud.shown_id] == tile or hud.is_busy:
+                return
+        self.key(pygame.K_SPACE)
+
+    def fight_to_surrender(self) -> Position:
+        """Leave one wounded goblin standing and attack until it yields.
+
+        Returns the tile the leader ends the fight on.
+        """
+        self.await_turn()
+        hud, battle = self.hud, self.hud.battle
+        combatants = battle.combat.combatants
+        goblin = next(cid for cid, c in combatants.items() if c.template_id == "goblin")
+        for cid, combatant in combatants.items():
+            if combatant.team == "enemy":
+                combatant.hp = 1 if cid == goblin else 0
+                if cid != goblin:
+                    battle.grid.remove(battle.positions.pop(cid))
+        for member in (c for c in combatants.values() if c.team == "party"):
+            member.hp = member.max_hp = 500  # The goblin is not to win this one.
+        for _ in range(60):
+            if battle.combat.outcome is not CombatOutcome.ONGOING:
                 break
-            play_until_player_turn()
-            self.key(pygame.K_RETURN)
-        assert combat.state.surrendered_enemy_id == goblin.id
-        while combat.dice_showcase.is_active:
-            self.key(pygame.K_SPACE)
-        self.click(combat.return_tavern_button_rect.center)
+            self.play_one_order(goblin)
+            self.await_turn()
+        assert battle.combat.surrendered_enemy_id == goblin
+        end = battle.positions["party_fighter"]  # The leader built by these tests.
+        self.click(hud.continue_rect.center)
+        return end
 
     def finish_combat(self, outcome: CombatOutcome) -> None:
         """Decide the fight on screen and leave through its banner button."""
-        combat = self.app.active_scene
-        assert isinstance(combat, CombatScene)
-        combat.dice_showcase.clear()
-        combat.state.outcome = outcome
+        self.await_turn()
+        hud = self.hud
+        hud.battle.combat.outcome = outcome
         self.render()
-        self.click(combat.return_tavern_button_rect.center)
+        self.click(hud.continue_rect.center)
 
 
 @pytest.fixture
@@ -183,10 +218,14 @@ def test_full_journey_on_foot_from_the_tavern_and_back(screen: pygame.Surface) -
     assert game.scene.overlay.event_id == "forest_crossroads"
     ambush_spot = game.position
     game.pick("charge_ambush")
-    assert game.app.active_scene.state.surrender_enemy_id == "goblin"
-    game.fight_to_surrender()
+    # The fight is on this very map, with the companions beside the leader.
+    assert game.map_id == "forest" and game.hud.battle.positions["party_fighter"] == ambush_spot
+    assert len(game.hud.battle.positions) == 4 + 3
+    assert game.hud.battle.combat.surrender_enemy_id == "goblin"
+    end = game.fight_to_surrender()
+    assert game.scene.hud is None
     assert game.scene.overlay.session.node_id == "crossroads_surrender"
-    assert game.position == ambush_spot
+    assert game.position == end
     game.pick("spare_and_release")
     game.read_on()
     assert not game.scene.overlay.is_open
@@ -214,26 +253,43 @@ def test_full_journey_on_foot_from_the_tavern_and_back(screen: pygame.Surface) -
     assert "innkeeper" in game.scene.view.npc_ids
 
 
-def test_training_skirmish_defeat_leads_to_game_over_and_a_new_hero(
+def test_drill_is_fought_on_the_practice_map_and_returns_the_party(
     screen: pygame.Surface,
 ) -> None:
+    game = Game(screen)
+    game.talk_to("training_master")
+    spot = game.position
+    game.read_on()
+    assert game.map_id == "practice"
+    fallen = game.app.campaign.active_party[1]
+    game.hud.battle.combat.combatants[fallen.id].hp = 0
+
+    game.finish_combat(CombatOutcome.VICTORY)
+
+    assert game.scene.hud is None
+    assert game.map_id == "tavern" and game.position == spot
+    assert fallen.hp == 1
+    assert game.app.campaign.victories == 1
+    # The drill can be taken again, on a fresh yard.
+    game.key(pygame.K_e)
+    game.run(0.1)
+    game.read_on()
+    assert game.map_id == "practice" and len(game.hud.battle.positions) == 6
+
+
+def test_drill_defeat_leads_to_game_over_and_a_new_hero(screen: pygame.Surface) -> None:
     game = Game(screen)
     old_scene = game.scene
 
     # Escape declines the drill.
     game.talk_to("training_master")
     game.key(pygame.K_ESCAPE)
-    assert game.app.active_scene is old_scene and not old_scene.overlay.is_open
+    assert old_scene.hud is None and not old_scene.overlay.is_open
 
     game.key(pygame.K_e)
     game.run(0.1)
     game.read_on()
-    combat = game.app.active_scene
-    assert isinstance(combat, CombatScene)
-    assert combat.handles_escape
-    state = combat.state
-    game.key(pygame.K_r)
-    assert combat.state is state
+    assert game.scene.hud is not None
 
     game.finish_combat(CombatOutcome.DEFEAT)
     assert isinstance(game.app.active_scene, GameOverScene)
@@ -246,22 +302,69 @@ def test_training_skirmish_defeat_leads_to_game_over_and_a_new_hero(
     assert game.scene.world.resolved_events == frozenset()
 
 
-def test_won_skirmish_returns_to_the_same_tile_with_the_fallen_at_one_hp(
+def test_escape_cancels_the_selection_then_pauses_the_fight(screen: pygame.Surface) -> None:
+    game = Game(screen)
+    game.talk_to("training_master")
+    game.read_on()
+    game.await_turn()
+    hud = game.hud
+    assert hud.selected is not None
+
+    game.key(pygame.K_ESCAPE)
+    assert hud.selected is None and game.scene.pause_menu is None
+
+    game.key(pygame.K_d)
+    game.key(pygame.K_ESCAPE)
+    assert game.scene.pause_menu is not None
+    round_number, actor = hud.battle.combat.round_number, hud.shown_id
+    game.key(pygame.K_SPACE)  # Resumes; it does not end the turn.
+    assert game.scene.pause_menu is None and game.scene.hud is hud
+    game.run(1.0)
+    assert (hud.battle.combat.round_number, hud.shown_id) == (round_number, actor)
+    offset = game.scene.view.camera.offset
+    game.run(0.5)
+    assert game.scene.view.camera.offset == offset  # The held pan key was dropped.
+
+    game.key(pygame.K_c)
+    assert not game.scene.sheet_open
+
+
+def test_victory_at_the_gate_clears_the_raiders_and_continues_the_story(
     screen: pygame.Surface,
 ) -> None:
     game = Game(screen)
-    game.talk_to("training_master")
-    spot = game.position
-    game.read_on()
-    combat = game.app.active_scene
-    assert isinstance(combat, CombatScene)
-    fallen = game.app.campaign.active_party[1]
-    combat.state.combatants[fallen.id].hp = 0
+    world = game.scene.world
+    world.current_map_id = "cavern_entrance"
+    world._visit("cavern_entrance", (10, 7))
+    game.scene.view = game.scene._build_view()
+    game.walk_to((16, 7))
+    game.pick("storm_the_gate")
 
+    game.await_turn()
+    for combatant in game.hud.battle.combat.combatants.values():
+        if combatant.team == "enemy":
+            combatant.hp = 0
     game.finish_combat(CombatOutcome.VICTORY)
 
-    assert game.position == spot
-    assert fallen.hp == 1
+    # The fallen are not drawn while the story goes on, and leave with their event.
+    assert game.scene.overlay.session.node_id == "gate_entered_victory"
+    assert game.scene.view.npc_ids == ()
+    game.read_on()
+    assert game.scene.world.current.npc_positions == {}
+    assert game.scene.summary is not None
+
+
+def test_recruited_merchant_fights_at_the_crossroads(screen: pygame.Surface) -> None:
+    game = Game(screen)
+    game.app.campaign.story_flags.add("merchant_recruited")
+    game.talk_to("innkeeper")
+    game.pick("depart_immediately")
+    game.walk_to((9, 10))
+    game.walk_to((9, 11))
+    game.walk_to((12, 8))
+    game.pick("charge_ambush")
+
+    assert "ally_merchant" in game.hud.battle.positions
 
 
 def test_escape_and_c_open_and_close_the_menus(screen: pygame.Surface) -> None:

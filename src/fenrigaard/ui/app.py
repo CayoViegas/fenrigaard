@@ -9,7 +9,7 @@ from typing import Protocol
 import pygame
 
 from fenrigaard.core.maps import MapData
-from fenrigaard.core.models import CombatOutcome, Combatant, CombatState, GameData
+from fenrigaard.core.models import Combatant, GameData
 from fenrigaard.core.party import CampaignState, create_campaign
 from fenrigaard.core.world import WorldState
 from fenrigaard.data_loader.loader import load_game_data
@@ -17,7 +17,6 @@ from fenrigaard.data_loader.map_loader import load_maps
 from fenrigaard.ui.assets import AssetProvider
 from fenrigaard.ui.char_creation_scene import CharCreationScene
 from fenrigaard.ui.character_sprites import CharacterSprites
-from fenrigaard.ui.combat_scene import CombatScene
 from fenrigaard.ui.game_over_scene import GameOverScene
 from fenrigaard.ui.scene_art import SceneArtProvider
 from fenrigaard.ui.world_scene import WorldScene
@@ -77,7 +76,7 @@ class GameApp:
     def load_content(self) -> None:
         """Load data, maps, and art providers; a display must already be open."""
         self.game_data = load_game_data(self.data_dir)
-        self.maps = load_maps(self.data_dir, self.game_data.events)
+        self.maps = load_maps(self.data_dir, self.game_data.events, self.game_data)
         self.assets = AssetProvider(self.assets_dir)
         self.sprites = CharacterSprites(self.assets_dir)
         self.scene_art = SceneArtProvider(self.assets_dir)
@@ -107,37 +106,13 @@ class GameApp:
             self.assets,
             self.sprites,
             self.scene_art,
-            on_combat=self._start_combat,
+            on_game_over=self._open_game_over,
             on_new_hero=self._open_char_creation,
             on_quit=self._request_quit,
             rng=self.rng,
             screen_size=self.window_size,
         )
         self.active_scene = self.world_scene
-
-    def _start_combat(self, pool_id: str | None) -> None:
-        """Open a campaign fight; without a pool it is a random training skirmish."""
-        assert self.game_data is not None and self.assets is not None and self.campaign is not None
-        self.active_scene = CombatScene(
-            self.game_data,
-            self.assets,
-            rng=self.rng,
-            screen_size=self.window_size,
-            party=self.campaign.prepare_combat_party(),
-            encounter_pool_id=pool_id,
-            return_button_label="Continue",
-            on_return_to_tavern=self._on_combat_return,
-            allow_restart=False,
-        )
-        pygame.display.set_caption("Fenrigaard — Combat")
-
-    def _on_combat_return(self, combat_state: CombatState) -> None:
-        if combat_state.outcome is CombatOutcome.DEFEAT:
-            self._open_game_over()
-            return
-        assert self.world_scene is not None
-        self.active_scene = self.world_scene
-        self.world_scene.after_combat(combat_state)
 
     def _open_game_over(self) -> None:
         self.campaign = None

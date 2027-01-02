@@ -11,8 +11,19 @@ from pathlib import Path
 from typing import Any
 
 from fenrigaard.core.grid import Cover, GridMap, Position, Tile
-from fenrigaard.core.maps import SERVICES, EventRef, ExitDef, MapData, NpcDef, TriggerDef
-from fenrigaard.core.models import NarrativeEvent
+from fenrigaard.core.maps import (
+    SERVICES,
+    Behavior,
+    EncounterDef,
+    EnemyPlacement,
+    EventRef,
+    ExitDef,
+    MapData,
+    NpcDef,
+    ParticipantDef,
+    TriggerDef,
+)
+from fenrigaard.core.models import GameData, NarrativeEvent
 from fenrigaard.data_loader.loader import (
     _parse_str_tuple,
     _read_json_list,
@@ -23,8 +34,15 @@ from fenrigaard.data_loader.loader import (
 _DIGITS = "0123456789"
 
 
-def load_maps(data_dir: Path, events: Mapping[str, NarrativeEvent]) -> dict[str, MapData]:
-    """Load every `maps/*.json` and validate the links between maps and to events."""
+def load_maps(
+    data_dir: Path,
+    events: Mapping[str, NarrativeEvent],
+    game_data: GameData | None = None,
+) -> dict[str, MapData]:
+    """Load every `maps/*.json` and validate the links between maps, events, and fights.
+
+    `game_data` resolves encounter, enemy, and creature ids; maps with encounters need it.
+    """
     base_dir = Path(data_dir)
     maps = {
         path.stem: load_map(base_dir, path.stem)
@@ -32,6 +50,8 @@ def load_maps(data_dir: Path, events: Mapping[str, NarrativeEvent]) -> dict[str,
     }
     for map_data in maps.values():
         _check_event_links(map_data, events)
+        _check_encounter_ids(map_data, game_data)
+        _check_event_fights(map_data, events)
         _check_exit_targets(map_data, maps)
     return maps
 
@@ -39,7 +59,7 @@ def load_maps(data_dir: Path, events: Mapping[str, NarrativeEvent]) -> dict[str,
 def load_map(data_dir: Path, map_id: str) -> MapData:
     """Load `maps/<map_id>.json` from `data_dir`, building a new grid on each call.
 
-    Links to other maps and to events are only checked by `load_maps`.
+    Links to other maps, events, and creature data are only checked by `load_maps`.
     """
     base_dir = Path(data_dir)
     terrains = _load_terrains(base_dir)
@@ -63,6 +83,7 @@ def load_map(data_dir: Path, map_id: str) -> MapData:
     exit_tiles = [(f"exit '{e.id}'", e.position) for e in exits]
     _reject_overlaps([*occupied, *exit_tiles], ctx)
     _reject_overlaps([*((f"trigger '{t.id}'", t.position) for t in triggers), *exit_tiles], ctx)
+    encounters = _parse_encounters(raw, grid, npcs, occupied + exit_tiles, ctx)
 
     return MapData(
         id=map_id,
@@ -72,6 +93,7 @@ def load_map(data_dir: Path, map_id: str) -> MapData:
         npcs=npcs,
         triggers=triggers,
         exits=exits,
+        encounters=encounters,
     )
 
 
@@ -241,6 +263,7 @@ def _parse_npcs(raw: dict[str, Any], grid: GridMap, context: str) -> tuple[NpcDe
             hide_after_event=_optional_str(item, "hide_after_event", ctx),
             service=_parse_service(item, ctx),
             aggro_radius=_parse_aggro_radius(item, ctx),
+            immortal=_require_bool(item, "immortal", ctx) if "immortal" in item else False,
         )
         for npc_id, ctx, item in _parse_entries(raw, "npcs", "npc", context)
     )
@@ -316,6 +339,125 @@ def _parse_exits(raw: dict[str, Any], grid: GridMap, context: str) -> tuple[Exit
             raise ValueError(f"{ctx} can be locked, so it needs a 'locked_message'.")
         exits.append(exit_def)
     return tuple(exits)
+
+
+def _parse_encounters(
+    raw: dict[str, Any],
+    grid: GridMap,
+    npcs: tuple[NpcDef, ...],
+    taken: list[tuple[str, Position]],
+    context: str,
+) -> tuple[EncounterDef, ...]:
+    """Parse the fixed fights of a map; `taken` are the tiles already in use."""
+    if "encounters" not in raw:
+        return ()
+    npc_ids = {npc.id for npc in npcs}
+    encounters: list[EncounterDef] = []
+    for encounter_id, ctx, item in _parse_entries(raw, "encounters", "encounter", context):
+        members: set[str] = set()
+        placed: list[tuple[str, Position]] = []
+
+        def place(entry: Any, label: str) -> tuple[str | None, Position | None]:
+            if not isinstance(entry, dict):
+                raise ValueError(f"{label} must be a JSON object.")
+            if ("npc" in entry) == ("position" in entry):
+                raise ValueError(f"{label} needs exactly one of 'npc' or 'position'.")
+            if "position" in entry:
+                position = _parse_position(entry["position"], grid, f"{label}.position")
+                placed.append((label, position))
+                return None, position
+            npc_id = _require_str(entry, "npc", label)
+            if npc_id not in npc_ids:
+                raise ValueError(f"Unknown npc '{npc_id}' in {label}.")
+            claim(npc_id, label)
+            return npc_id, None
+
+        def claim(member_id: str, label: str) -> None:
+            if member_id in members:
+                raise ValueError(f"'{member_id}' appears twice: {label}.")
+            members.add(member_id)
+
+        raw_enemies = _require_list(item, "enemies", ctx)
+        if not raw_enemies:
+            raise ValueError(f"Field 'enemies' in {ctx} must not be empty.")
+        enemies: list[EnemyPlacement] = []
+        for idx, entry in enumerate(raw_enemies):
+            label = f"{ctx}.enemies[{idx}]"
+            npc_id, position = place(entry, label)
+            enemy_id = _require_str(entry, "enemy_id", label)
+            enemies.append(EnemyPlacement(enemy_id, npc_id, position))
+
+        participants: list[ParticipantDef] = []
+        raw_participants = (
+            _require_list(item, "participants", ctx) if "participants" in item else []
+        )
+        for idx, entry in enumerate(raw_participants):
+            label = f"{ctx}.participants[{idx}]"
+            npc_id, position = place(entry, label)
+            creature_id = _require_str(entry, "creature_id", label)
+            if npc_id is None:
+                claim(creature_id, label)
+            raw_behavior = _require_str(entry, "behavior", label)
+            try:
+                behavior = Behavior(raw_behavior)
+            except ValueError as exc:
+                raise ValueError(f"Unknown behavior '{raw_behavior}' in {label}.") from exc
+            flag = _optional_str(entry, "required_flag", label)
+            if (behavior is Behavior.HELPER) != (flag is not None):
+                raise ValueError(f"Only a helper takes, and must have, 'required_flag': {label}.")
+            participants.append(
+                ParticipantDef(
+                    npc_id or creature_id, creature_id, behavior, npc_id, position, flag
+                )
+            )
+
+        _reject_overlaps([*taken, *placed], ctx)
+        encounters.append(EncounterDef(encounter_id, tuple(enemies), tuple(participants)))
+    return tuple(encounters)
+
+
+def _check_encounter_ids(map_data: MapData, game_data: GameData | None) -> None:
+    names = game_data.encounters if game_data else {}
+    enemies = game_data.enemies if game_data else {}
+    allies = game_data.allies if game_data else {}
+    for encounter in map_data.encounters:
+        ctx = f"map '{map_data.id}'.encounter '{encounter.id}'"
+        if encounter.id not in names:
+            raise ValueError(f"Unknown encounter '{encounter.id}' in {ctx}.")
+        for enemy in encounter.enemies:
+            if enemy.enemy_id not in enemies:
+                raise ValueError(f"Unknown enemy id '{enemy.enemy_id}' in {ctx}.")
+        surrender = names[encounter.id].surrender_enemy_id
+        if surrender is not None and surrender not in {e.enemy_id for e in encounter.enemies}:
+            raise ValueError(f"The surrender enemy '{surrender}' is not fighting in {ctx}.")
+        for participant in encounter.participants:
+            if participant.creature_id not in allies:
+                raise ValueError(f"Unknown creature id '{participant.creature_id}' in {ctx}.")
+
+
+def _check_event_fights(map_data: MapData, events: Mapping[str, NarrativeEvent]) -> None:
+    """Every fight an event started on this map can lead to needs an encounter here."""
+    declared = {encounter.id for encounter in map_data.encounters}
+    refs = [s.event for s in (*map_data.npcs, *map_data.triggers) if s.event]
+    for event_id in {ref.event_id for ref in refs}:
+        for node in events[event_id].nodes.values():
+            for choice in node.choices:
+                outcomes = [choice.outcome]
+                if choice.check is not None:
+                    check = choice.check
+                    outcomes += [
+                        check.success,
+                        check.failure,
+                        check.critical_success,
+                        check.critical_failure,
+                    ]
+                for outcome in outcomes:
+                    fight = outcome.trigger_combat_pool_id if outcome else None
+                    if fight is not None and fight not in declared:
+                        raise ValueError(
+                            f"Map '{map_data.id}' has no encounter '{fight}' "
+                            f"for event '{event_id}'."
+                        )
 
 
 def _check_event_links(map_data: MapData, events: Mapping[str, NarrativeEvent]) -> None:

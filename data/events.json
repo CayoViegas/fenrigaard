@@ -93,6 +93,57 @@
           "speaker": "Innkeeper Martha",
           "art_id": "tavern_hearth",
           "text": "Martha raises a lantern as you fasten your cloaks. 'May fortune walk beside you on the forest road. Bring back word of what stirs beneath the cavern.'",
+          "is_terminal": false,
+          "choices": [
+            {
+              "id": "recruit_merchant",
+              "label": "Ask the merchant to stand with you at the crossroads",
+              "description": "Persuade the shaken trader to take up his cudgel and meet you there.",
+              "forbidden_flags": ["died_merchant"],
+              "check": {
+                "ability": "CHA",
+                "dc": 12,
+                "advantage_classes": ["bard", "paladin"],
+                "advantage_flags": ["knows_ambush_spot"],
+                "success": {
+                  "next_node_id": "tavern_recruited",
+                  "outcome_text": "The merchant swallows hard and reaches for his cudgel. 'They took my wagon. If it comes to blows at the crossroads, I will be there.'",
+                  "effects": {
+                    "set_flags": ["merchant_recruited"]
+                  }
+                },
+                "failure": {
+                  "next_node_id": "tavern_unrecruited",
+                  "outcome_text": "The merchant shakes his head and pulls his stool closer to the fire. 'Once was enough for me.'"
+                }
+              }
+            },
+            {
+              "id": "set_out",
+              "label": "Set out without asking for help",
+              "description": "Head for the road with the party as it is.",
+              "outcome": {
+                "next_node_id": null,
+                "outcome_text": "You tighten your straps and step out toward the forest road."
+              }
+            }
+          ]
+        },
+        {
+          "id": "tavern_recruited",
+          "title": "One More Cudgel",
+          "speaker": "Innkeeper Martha",
+          "art_id": "tavern_hearth",
+          "text": "Martha raises a lantern. 'Braver than he looks, that one. He will take the back path and wait for you near the old crossroads.'",
+          "is_terminal": true,
+          "choices": []
+        },
+        {
+          "id": "tavern_unrecruited",
+          "title": "Ready for the Road",
+          "speaker": "Innkeeper Martha",
+          "art_id": "tavern_hearth",
+          "text": "Martha pats the merchant's shoulder. 'Let him be. May fortune walk beside you, and bring back word of what stirs beneath the cavern.'",
           "is_terminal": true,
           "choices": []
         }

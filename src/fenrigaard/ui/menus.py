@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pygame
 
+from fenrigaard.core.battle import is_death_flag
 from fenrigaard.core.party import CampaignState
 from fenrigaard.ui import widgets
 
@@ -78,6 +79,11 @@ class JourneySummary:
         self._heading = widgets.font(26)
         self._body = widgets.font(22)
 
+    def intel_lines(self) -> list[str]:
+        """Story flags as readable lines; deaths are not something the party learned."""
+        flags = sorted(f for f in self.campaign.story_flags if not is_death_flag(f))
+        return [flag.replace("_", " ").title() for flag in flags[:_MAX_SUMMARY_FLAGS]]
+
     def handle_event(self, event: pygame.event.Event) -> bool:
         """Return True once the player asks to go back to the tavern."""
         if event.type == pygame.MOUSEMOTION:
@@ -103,8 +109,7 @@ class JourneySummary:
         header = self._heading.render("Story Flags & Intelligence Earned:", True, widgets.CYAN)
         surface.blit(header, (box.x + 28, box.y + 114))
 
-        flags = sorted(self.campaign.story_flags)[:_MAX_SUMMARY_FLAGS]
-        lines = [(flag.replace("_", " ").title(), widgets.GREEN) for flag in flags] or [
+        lines = [(line, widgets.GREEN) for line in self.intel_lines()] or [
             ("Pressed straight through without extra intel.", widgets.TEXT_MUTED)
         ]
         for index, (text, color) in enumerate(lines):

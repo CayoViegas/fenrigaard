@@ -37,6 +37,8 @@ def _create_valid_data_dir(tmp_path: Path) -> Path:
         [
             {
                 "id": "slash",
+                "range": 1,
+                "cost": "action",
                 "name": "Slash",
                 "action_type": "attack",
                 "target_side": "enemy",
@@ -46,6 +48,8 @@ def _create_valid_data_dir(tmp_path: Path) -> Path:
             },
             {
                 "id": "mend",
+                "range": 1,
+                "cost": "action",
                 "name": "Mend",
                 "action_type": "heal",
                 "target_side": "ally",
@@ -55,6 +59,8 @@ def _create_valid_data_dir(tmp_path: Path) -> Path:
             },
             {
                 "id": "guard",
+                "range": 0,
+                "cost": "action",
                 "name": "Guard",
                 "action_type": "defend",
                 "target_side": "self",
@@ -111,22 +117,13 @@ def _create_valid_data_dir(tmp_path: Path) -> Path:
             }
         ],
     )
+    _write_json(tmp_path / "allies.json", [])
     _write_json(
         tmp_path / "encounters.json",
         [
             {
                 "id": "ambush",
                 "name": "Goblin Ambush",
-                "min_enemies": 1,
-                "max_enemies": 2,
-                "entries": [
-                    {
-                        "enemy_id": "goblin",
-                        "min_count": 1,
-                        "max_count": 2,
-                        "weight": 1,
-                    }
-                ],
                 "description": "A small group of goblins.",
             }
         ],
@@ -293,7 +290,7 @@ class TestLoaderValidation:
         assert data.actions["slash"].damage_dice == "1d8"
         assert data.classes["fighter"].hit_die == 10
         assert data.enemies["goblin"].attack_bonus == 4
-        assert data.encounters["ambush"].entries[0].enemy_id == "goblin"
+        assert data.encounters["ambush"].name == "Goblin Ambush"
 
     @pytest.mark.parametrize("bad_value", ["yes", 1, None])
     def test_playable_flag_must_be_boolean(self, tmp_path: Path, bad_value: object) -> None:
@@ -366,15 +363,6 @@ class TestLoaderValidation:
         _write_json(data_dir / "enemies.json", enemies)
 
         with pytest.raises(ValueError, match="ghost_attack"):
-            load_game_data(data_dir)
-
-    def test_encounter_unknown_enemy_reference_raises_value_error(self, tmp_path: Path) -> None:
-        data_dir = _create_valid_data_dir(tmp_path)
-        encounters = json.loads((data_dir / "encounters.json").read_text(encoding="utf-8"))
-        encounters[0]["entries"][0]["enemy_id"] = "dragon"
-        _write_json(data_dir / "encounters.json", encounters)
-
-        with pytest.raises(ValueError, match="dragon"):
             load_game_data(data_dir)
 
     def test_race_negative_hp_bonus_raises_value_error(self, tmp_path: Path) -> None:

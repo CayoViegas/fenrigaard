@@ -20,6 +20,7 @@ from fenrigaard.data_loader.loader import load_game_data
 from fenrigaard.ui.app import resolve_project_root
 from fenrigaard.ui.assets import AssetProvider
 from fenrigaard.ui.dialogue_overlay import DialogueOverlay, portrait_id_for
+from fenrigaard.ui.menus import JourneySummary
 from fenrigaard.ui.scene_art import SceneArtProvider
 
 PROJECT_ROOT = resolve_project_root()
@@ -106,6 +107,8 @@ def test_check_shows_dice_then_outcome_and_completes_the_event(screen: pygame.Su
 
     game.key(pygame.K_1)
     assert game.overlay.dice_showcase.is_active
+    game.read_on()
+    game.pick("set_out")
     game.read_on()
 
     assert game.completed == ["tavern_rumors"]
@@ -261,3 +264,27 @@ def test_mouse_snaps_the_die_then_only_continue_dismisses_it(screen: pygame.Surf
 
     game.click(dice.continue_button_rect.center)
     assert not dice.is_active and game.overlay.is_open
+
+
+@pytest.mark.parametrize(("flags", "offered"), [(set(), True), ({"died_merchant"}, False)])
+def test_a_dead_merchant_is_not_offered_for_recruiting(
+    screen: pygame.Surface, flags: set[str], offered: bool
+) -> None:
+    game = _Harness(screen)
+    game.campaign.story_flags.update(flags)
+    game.open("tavern_rumors", "tavern_prepared")
+    game.read_on()
+
+    ids = [item.choice.id for item in game.overlay.visible_choices()]
+
+    assert ("recruit_merchant" in ids) is offered
+    assert "set_out" in ids
+
+
+def test_journey_summary_leaves_death_flags_out(screen: pygame.Surface) -> None:
+    game = _Harness(screen)
+    game.campaign.story_flags.update({"died_merchant", "knows_ambush_spot"})
+
+    summary = JourneySummary(game.campaign, screen.get_size())
+
+    assert summary.intel_lines() == ["Knows Ambush Spot"]

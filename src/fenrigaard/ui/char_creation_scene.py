@@ -25,7 +25,7 @@ from fenrigaard.ui.assets import AssetProvider
 
 Color = tuple[int, int, int]
 
-# Cohesive dark-fantasy tabletop palette matching CombatScene
+# Cohesive dark-fantasy tabletop palette
 _BG_COLOR: Color = (22, 25, 34)
 _PANEL_BG: Color = (31, 36, 49)
 _PANEL_BORDER: Color = (58, 67, 89)

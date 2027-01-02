@@ -7,7 +7,7 @@ events, services, exits) is handed to the owner, one request at a time.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from math import sqrt
 
@@ -91,7 +91,7 @@ _RED: Color = (224, 86, 86)
 
 
 @dataclass
-class _Actor:
+class Actor:
     """Presentation state of one character: where it is drawn, not where it logically is."""
 
     sprite_id: str
@@ -150,11 +150,11 @@ class ExplorationScene:
         self.screen_size = screen_size
 
         spawn = state.leader_position
-        self._leader = _Actor(campaign.player.sprite_id, spawn, spawn)
+        self._leader = Actor(campaign.player.sprite_id, spawn, spawn)
         self._npc_names = {npc.id: npc.name for npc in map_data.npcs}
         positions = state.npc_positions
         self._npcs = {
-            npc.id: _Actor(npc.sprite_id, positions[npc.id], positions[npc.id])
+            npc.id: Actor(npc.sprite_id, positions[npc.id], positions[npc.id])
             for npc in map_data.npcs
             if npc.id in positions
         }
@@ -219,6 +219,11 @@ class ExplorationScene:
         self._cancel_route()
         self._held.clear()
         self._grace = 0.0
+
+    def hide_npcs(self, npc_ids: Iterable[str]) -> None:
+        """Stop drawing NPCs that are about to leave the map."""
+        for npc_id in npc_ids:
+            self._npcs.pop(npc_id, None)
 
     def resync(self) -> None:
         """Catch up after the state changed outside the map, such as a resolved event."""
@@ -534,14 +539,38 @@ class ExplorationScene:
         self._world.fill(_VOID)
         for draw_layer in self.layers:
             draw_layer()
-        scaled = (self._world.get_width() * WORLD_SCALE, self._world.get_height() * WORLD_SCALE)
-        surface.blit(pygame.transform.scale(self._world, scaled), (0, 0))
+        self._blit_world(surface)
         self._draw_names(surface)
         if show_party:
             self._draw_portraits(surface)
         else:
             self.portrait_rects = []
         self._draw_header(surface)
+
+    def draw_battle(
+        self,
+        surface: pygame.Surface,
+        figures: Iterable[tuple[tuple[int, int], pygame.Surface]],
+        tactical: Callable[[pygame.Surface], None],
+    ) -> None:
+        """Draw this map with a fight on it instead of the leader and NPCs.
+
+        `figures` are `(world pixel top-left of the tile, 32x48 frame)` pairs and `tactical`
+        draws on the world surface, under the characters. The caller moves `camera`.
+        """
+        self._world.fill(_VOID)
+        self._draw_ground()
+        self._world.blit(self._decals, self.camera.to_view((0, 0)))
+        tactical(self._world)
+        self._draw_sorted(
+            (y + TILE_SIZE, x, y + TILE_SIZE - FRAME_HEIGHT, frame)
+            for (x, y), frame in figures
+        )
+        self._blit_world(surface)
+
+    def _blit_world(self, surface: pygame.Surface) -> None:
+        scaled = (self._world.get_width() * WORLD_SCALE, self._world.get_height() * WORLD_SCALE)
+        surface.blit(pygame.transform.scale(self._world, scaled), (0, 0))
 
     def _draw_ground(self) -> None:
         self._world.blit(self._ground, self.camera.to_view((0, 0)))
@@ -570,7 +599,7 @@ class ExplorationScene:
                 pygame.draw.circle(self._world, _GOLD, (left + 16, top + 16), 3)
 
     def _draw_entities_and_props(self) -> None:
-        drawables = list(self._props)
+        drawables = []
         column = int(self._walk_time / (STEP_DURATION / 2))
         for actor in (self._leader, *self._npcs.values()):
             rect = self._sprite_rect(actor)
@@ -578,9 +607,12 @@ class ExplorationScene:
                 actor.sprite_id, actor.facing, column % 4 if actor.is_moving else 0
             )
             drawables.append((rect.bottom, rect.x, rect.y, frame))
+        self._draw_sorted(drawables)
+
+    def _draw_sorted(self, characters: Iterable[tuple[int, int, int, pygame.Surface]]) -> None:
         view = self._world.get_rect()
         # Y-sorted by base, so whatever stands further south covers what is behind it.
-        for _, x, top, image in sorted(drawables, key=lambda item: item[0]):
+        for _, x, top, image in sorted([*self._props, *characters], key=lambda item: item[0]):
             position = self.camera.to_view((x, top))
             if view.colliderect((position, image.get_size())):
                 self._world.blit(image, position)
@@ -591,7 +623,7 @@ class ExplorationScene:
     def _draw_lighting_and_fog(self) -> None:
         """Reserved layer: lighting and fog of war."""
 
-    def _sprite_rect(self, actor: _Actor) -> pygame.Rect:
+    def _sprite_rect(self, actor: Actor) -> pygame.Rect:
         """World rect of a character frame, anchored at the feet (bottom of its tile)."""
         x, y = actor.pixel()
         return pygame.Rect(

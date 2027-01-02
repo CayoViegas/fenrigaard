@@ -1,0 +1,14 @@
+[
+  {
+    "id": "merchant",
+    "name": "Traveling Merchant",
+    "sprite_id": "merchant",
+    "max_hp": 11,
+    "ac": 12,
+    "abilities": {"STR": 11, "DEX": 12, "CON": 12, "INT": 12, "WIS": 11, "CHA": 13},
+    "attack_bonus": 3,
+    "action_ids": ["club_smash"],
+    "cr": 0.125,
+    "description": "A road-worn trader who keeps a cudgel within reach."
+  }
+]

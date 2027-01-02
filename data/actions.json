@@ -1,6 +1,8 @@
 [
   {
     "id": "longsword_strike",
+    "range": 1,
+    "cost": "action",
     "name": "Longsword Strike",
     "action_type": "attack",
     "target_side": "enemy",
@@ -10,6 +12,8 @@
   },
   {
     "id": "shield_bash",
+    "range": 1,
+    "cost": "action",
     "name": "Shield Bash",
     "action_type": "attack",
     "target_side": "enemy",
@@ -19,6 +23,8 @@
   },
   {
     "id": "second_wind",
+    "range": 0,
+    "cost": "bonus",
     "name": "Second Wind",
     "action_type": "heal",
     "target_side": "self",
@@ -27,6 +33,8 @@
   },
   {
     "id": "fire_bolt",
+    "range": 24,
+    "cost": "action",
     "name": "Fire Bolt",
     "action_type": "attack",
     "target_side": "enemy",
@@ -36,6 +44,8 @@
   },
   {
     "id": "magic_missile",
+    "range": 24,
+    "cost": "action",
     "name": "Magic Missile",
     "action_type": "attack",
     "target_side": "enemy",
@@ -45,6 +55,8 @@
   },
   {
     "id": "arcane_ward",
+    "range": 0,
+    "cost": "action",
     "name": "Arcane Ward",
     "action_type": "defend",
     "target_side": "self",
@@ -53,6 +65,8 @@
   },
   {
     "id": "dagger_stab",
+    "range": 1,
+    "cost": "action",
     "name": "Dagger Stab",
     "action_type": "attack",
     "target_side": "enemy",
@@ -62,6 +76,8 @@
   },
   {
     "id": "sneak_strike",
+    "range": 1,
+    "cost": "action",
     "name": "Sneak Strike",
     "action_type": "attack",
     "target_side": "enemy",
@@ -71,6 +87,8 @@
   },
   {
     "id": "evade",
+    "range": 0,
+    "cost": "action",
     "name": "Evade",
     "action_type": "defend",
     "target_side": "self",
@@ -79,6 +97,8 @@
   },
   {
     "id": "mace_smite",
+    "range": 1,
+    "cost": "action",
     "name": "Mace Smite",
     "action_type": "attack",
     "target_side": "enemy",
@@ -88,6 +108,8 @@
   },
   {
     "id": "cure_wounds",
+    "range": 1,
+    "cost": "action",
     "name": "Cure Wounds",
     "action_type": "heal",
     "target_side": "ally",
@@ -97,6 +119,8 @@
   },
   {
     "id": "sacred_flame",
+    "range": 12,
+    "cost": "action",
     "name": "Sacred Flame",
     "action_type": "attack",
     "target_side": "enemy",
@@ -106,6 +130,8 @@
   },
   {
     "id": "handaxe_throw",
+    "range": 4,
+    "cost": "action",
     "name": "Handaxe Throw",
     "action_type": "attack",
     "target_side": "enemy",
@@ -115,6 +141,8 @@
   },
   {
     "id": "rage_stance",
+    "range": 0,
+    "cost": "action",
     "name": "Rage Stance",
     "action_type": "defend",
     "target_side": "self",
@@ -123,6 +151,8 @@
   },
   {
     "id": "rapier_thrust",
+    "range": 1,
+    "cost": "action",
     "name": "Rapier Thrust",
     "action_type": "attack",
     "target_side": "enemy",
@@ -132,6 +162,8 @@
   },
   {
     "id": "vicious_mockery",
+    "range": 12,
+    "cost": "action",
     "name": "Vicious Mockery",
     "action_type": "attack",
     "target_side": "enemy",
@@ -141,6 +173,8 @@
   },
   {
     "id": "healing_word",
+    "range": 12,
+    "cost": "action",
     "name": "Healing Word",
     "action_type": "heal",
     "target_side": "ally",
@@ -150,6 +184,8 @@
   },
   {
     "id": "shillelagh_strike",
+    "range": 1,
+    "cost": "action",
     "name": "Shillelagh Strike",
     "action_type": "attack",
     "target_side": "enemy",
@@ -159,6 +195,8 @@
   },
   {
     "id": "produce_flame",
+    "range": 6,
+    "cost": "action",
     "name": "Produce Flame",
     "action_type": "attack",
     "target_side": "enemy",
@@ -168,6 +206,8 @@
   },
   {
     "id": "quarterstaff_strike",
+    "range": 1,
+    "cost": "action",
     "name": "Quarterstaff Strike",
     "action_type": "attack",
     "target_side": "enemy",
@@ -177,6 +217,8 @@
   },
   {
     "id": "flurry_of_blows",
+    "range": 1,
+    "cost": "action",
     "name": "Flurry of Blows",
     "action_type": "attack",
     "target_side": "enemy",
@@ -186,6 +228,8 @@
   },
   {
     "id": "patient_defense",
+    "range": 0,
+    "cost": "action",
     "name": "Patient Defense",
     "action_type": "defend",
     "target_side": "self",
@@ -194,6 +238,8 @@
   },
   {
     "id": "warhammer_strike",
+    "range": 1,
+    "cost": "action",
     "name": "Warhammer Strike",
     "action_type": "attack",
     "target_side": "enemy",
@@ -203,6 +249,8 @@
   },
   {
     "id": "divine_smite",
+    "range": 1,
+    "cost": "action",
     "name": "Divine Smite",
     "action_type": "attack",
     "target_side": "enemy",
@@ -212,6 +260,8 @@
   },
   {
     "id": "lay_on_hands",
+    "range": 1,
+    "cost": "action",
     "name": "Lay on Hands",
     "action_type": "heal",
     "target_side": "ally",
@@ -221,6 +271,8 @@
   },
   {
     "id": "longbow_shot",
+    "range": 30,
+    "cost": "action",
     "name": "Longbow Shot",
     "action_type": "attack",
     "target_side": "enemy",
@@ -230,6 +282,8 @@
   },
   {
     "id": "shortsword_slash",
+    "range": 1,
+    "cost": "action",
     "name": "Shortsword Slash",
     "action_type": "attack",
     "target_side": "enemy",
@@ -239,6 +293,8 @@
   },
   {
     "id": "chromatic_orb",
+    "range": 18,
+    "cost": "action",
     "name": "Chromatic Orb",
     "action_type": "attack",
     "target_side": "enemy",
@@ -248,6 +304,8 @@
   },
   {
     "id": "ray_of_frost",
+    "range": 12,
+    "cost": "action",
     "name": "Ray of Frost",
     "action_type": "attack",
     "target_side": "enemy",
@@ -257,6 +315,8 @@
   },
   {
     "id": "eldritch_blast",
+    "range": 24,
+    "cost": "action",
     "name": "Eldritch Blast",
     "action_type": "attack",
     "target_side": "enemy",
@@ -266,6 +326,8 @@
   },
   {
     "id": "hex_bolt",
+    "range": 18,
+    "cost": "action",
     "name": "Hex Bolt",
     "action_type": "attack",
     "target_side": "enemy",
@@ -275,6 +337,8 @@
   },
   {
     "id": "armor_of_agathys",
+    "range": 0,
+    "cost": "action",
     "name": "Armor of Agathys",
     "action_type": "defend",
     "target_side": "self",
@@ -283,6 +347,8 @@
   },
   {
     "id": "scimitar_slash",
+    "range": 1,
+    "cost": "action",
     "name": "Scimitar Slash",
     "action_type": "attack",
     "target_side": "enemy",
@@ -292,6 +358,8 @@
   },
   {
     "id": "rusty_blade",
+    "range": 1,
+    "cost": "action",
     "name": "Rusty Blade",
     "action_type": "attack",
     "target_side": "enemy",
@@ -301,6 +369,8 @@
   },
   {
     "id": "greataxe_cleave",
+    "range": 1,
+    "cost": "action",
     "name": "Greataxe Cleave",
     "action_type": "attack",
     "target_side": "enemy",
@@ -310,6 +380,8 @@
   },
   {
     "id": "club_smash",
+    "range": 1,
+    "cost": "action",
     "name": "Club Smash",
     "action_type": "attack",
     "target_side": "enemy",
@@ -319,6 +391,8 @@
   },
   {
     "id": "rat_bite",
+    "range": 1,
+    "cost": "action",
     "name": "Rat Bite",
     "action_type": "attack",
     "target_side": "enemy",

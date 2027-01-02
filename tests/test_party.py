@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 
 from fenrigaard.core.character_creation import build_player_character
-from fenrigaard.core.combat import roll_encounter, start_combat
-from fenrigaard.core.models import CombatOutcome, GameData
+from fenrigaard.core.combat import start_combat
+from fenrigaard.core.models import CombatOutcome, Combatant, GameData
 from fenrigaard.core.party import MAX_PARTY_SIZE, CampaignState, create_campaign
 from fenrigaard.core.rules import AbilityScores
 from fenrigaard.data_loader.loader import load_game_data
@@ -111,7 +111,20 @@ class TestLongRestAndCombatSync:
     ) -> None:
         campaign = _make_campaign(game_data)
         combat_party = campaign.prepare_combat_party()
-        enemies = roll_encounter(game_data, random.Random(7))
+        goblin = game_data.enemies["goblin"]
+        enemies = [
+            Combatant(
+                id="enemy_1",
+                name=goblin.name,
+                team="enemy",
+                sprite_id=goblin.sprite_id,
+                max_hp=goblin.max_hp,
+                hp=goblin.max_hp,
+                ac=goblin.ac,
+                abilities=goblin.abilities,
+                action_ids=goblin.action_ids,
+            )
+        ]
         state = start_combat(combat_party, enemies, game_data, random.Random(7))
 
         # Simulate victory with one wounded and one fallen (0 HP) member

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import heapq
+from collections.abc import Callable
+from dataclasses import dataclass
 
 from fenrigaard.core.grid import GridMap, Position
 
@@ -83,3 +85,52 @@ def find_path(grid: GridMap, start: Position, goal: Position) -> list[Position]:
             heapq.heappush(frontier, (priority, counter, total, neighbor))
 
     return []
+
+
+@dataclass(frozen=True)
+class Move:
+    """A legal destination: what it costs and the route there (start excluded)."""
+
+    cost: int
+    path: tuple[Position, ...]
+
+
+def reachable_tiles(
+    grid: GridMap, start: Position, budget: int, can_pass: Callable[[str], bool]
+) -> dict[Position, Move]:
+    """Return every tile the creature on `start` can end on within `budget` movement.
+
+    `can_pass` says whether an occupant (by id) may be walked through, as allies can;
+    other occupants block. No move ends on an occupied tile. Routes are the cheapest,
+    then those with the fewest diagonal steps.
+    """
+    routes: dict[Position, tuple[Position, ...]] = {start: ()}
+    best: dict[Position, tuple[int, int]] = {start: (0, 0)}  # (cost, diagonal steps)
+    counter = 0
+    frontier = [((0, 0), counter, start)]
+
+    while frontier:
+        reached, _, current = heapq.heappop(frontier)
+        if reached > best[current]:
+            continue
+        for dx, dy in _DIRECTIONS:
+            neighbor = (current[0] + dx, current[1] + dy)
+            cost = step_cost(grid, current, neighbor)
+            if cost is None or reached[0] + cost > budget:
+                continue
+            occupant = grid.tile(neighbor).occupant
+            if occupant is not None and not can_pass(occupant):
+                continue
+            total = (reached[0] + cost, reached[1] + (1 if dx and dy else 0))
+            if neighbor in best and total >= best[neighbor]:
+                continue
+            best[neighbor] = total
+            routes[neighbor] = (*routes[current], neighbor)
+            counter += 1
+            heapq.heappush(frontier, (total, counter, neighbor))
+
+    return {
+        position: Move(best[position][0], path)
+        for position, path in routes.items()
+        if position != start and grid.tile(position).occupant is None
+    }

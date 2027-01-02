@@ -22,6 +22,7 @@ class WorldState:
             raise ValueError(f"Unknown start map '{start_map_id}'.")
         self._maps = dict(maps)
         self._start_map_id = start_map_id
+        self._fallen_npcs: set[str] = set()  # The dead stay dead across journeys.
         self.reset_journey()
 
     @property
@@ -67,6 +68,23 @@ class WorldState:
             self._visit(self.current_map_id, exit_def.target_position)
         return None
 
+    def teleport(self, map_id: str) -> None:
+        """Visit a fresh copy of a side map, such as the practice yard, until returning."""
+        if map_id not in self._maps or map_id == self.current_map_id:
+            raise ValueError(f"Cannot teleport to '{map_id}'.")
+        if self._return_map_id is not None:
+            raise ValueError("The party is already away.")
+        self._return_map_id = self.current_map_id
+        self.current_map_id = map_id
+        self._visit(map_id, self.current_map.spawn)
+
+    def return_from_teleport(self) -> None:
+        """Go back to the map and tile the party teleported from."""
+        if self._return_map_id is None:
+            raise ValueError("The party has not teleported anywhere.")
+        del self._states[self.current_map_id]
+        self.current_map_id, self._return_map_id = self._return_map_id, None
+
     def reset_journey(self) -> None:
         """Forget resolved events and every map, and return to the start map's spawn.
 
@@ -75,10 +93,13 @@ class WorldState:
         self._resolved_events: set[str] = set()
         self._states: dict[str, ExplorationState] = {}
         self.current_map_id = self._start_map_id
+        self._return_map_id: str | None = None
         self._visit(self._start_map_id, self.current_map.spawn)
 
     def _visit(self, map_id: str, position: tuple[int, int]) -> None:
         """Create the state of a map seen for the first time, with the leader on `position`."""
         template = self._maps[map_id]
         map_data = replace(template, grid=copy.deepcopy(template.grid), spawn=position)
-        self._states[map_id] = ExplorationState(map_data, self._resolved_events)
+        self._states[map_id] = ExplorationState(
+            map_data, self._resolved_events, self._fallen_npcs
+        )
